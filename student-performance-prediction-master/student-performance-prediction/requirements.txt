@@ -1,0 +1,3 @@
+# Shared pins match the serialized model and Streamlit Cloud runtime.
+-r ../requirements.txt
+pytest==9.1.1
