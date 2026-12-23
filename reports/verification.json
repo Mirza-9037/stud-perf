@@ -1,0 +1,8 @@
+{
+  "checked_at_utc": "2026-12-23T10:44:38.726305+00:00",
+  "tests": "16 passed",
+  "python": "3.12",
+  "dataset": "Official UCI Portuguese-language course, 649 records",
+  "server_smoke": "health ok, see server_smoke.json",
+  "live_cloud": "not checked for this version"
+}
