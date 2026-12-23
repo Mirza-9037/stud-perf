@@ -11,7 +11,7 @@ import pandas as pd
 import pytest
 from sklearn.metrics import brier_score_loss
 from streamlit.testing.v1 import AppTest
-from src.config import DATA_PATH, FEATURES, MODEL_PATH, ROOT
+from src.config import DATA_PATH, FEATURES, MODEL_PATH, PAPER_EXAMPLE, ROOT
 from src.data import load_data, validate_data
 from src.evaluation import split_indices
 from src.modeling import bayes_breakdown, classification, pass_probability, what_if
@@ -138,7 +138,7 @@ def test_research_artifacts_current(bundle):
         assert (ROOT / "reports" / name).exists()
     text = (ROOT / "reports" / "research_report.md").read_text(encoding="utf-8")
     assert "Pass = G3 >= 10" in text
-    assert bundle["schema_version"] == 3
+    assert bundle["schema_version"] == 4
 
 
 def test_wilson_intervals_boundaries_and_known_value():
@@ -204,3 +204,28 @@ def test_baselines(data, bundle):
             assert row.inputs == "absences, studytime"
     assert base.loc["Selected Naive Bayes", "test_accuracy"] == pytest.approx(
         bundle["test_metrics"].iloc[0].accuracy)
+
+
+def test_paper_worked_example(bundle):
+    row = pd.DataFrame([PAPER_EXAMPLE])
+    assert bayes_breakdown(bundle["raw_model"], row)["posterior"][1] == pytest.approx(.115, abs=.001)
+    assert pass_probability(bundle["model"], row)[0] == pytest.approx(.266, abs=.001)
+
+
+def test_paper_association_and_dependence(bundle):
+    tests = bundle["statistics"]["associations"].set_index("feature")
+    for name, v, rrb in [("G2", .679, .915), ("G1", .670, .910), ("studytime", .177, .262), ("absences", .108, -.123)]:
+        assert tests.loc[name, "cramers_v"] == pytest.approx(v, abs=.001)
+        assert tests.loc[name, "rank_biserial"] == pytest.approx(rrb, abs=.001)
+    assert tests.loc["absences", "p_permutation"] == pytest.approx(.098, abs=.01)
+    dep = bundle["statistics"]["dependence"].set_index("group")
+    assert dep.loc["Passed", "spearman"] == pytest.approx(.859, abs=.001)
+    assert dep.loc["Failed", "spearman"] == pytest.approx(.418, abs=.001)
+    assert dep.loc["All students", "binned_cramers_v"] == pytest.approx(.527, abs=.001)
+
+
+def test_paper_example_button():
+    app = AppTest.from_file(str(ROOT / "streamlit_app.py"), default_timeout=30).run()
+    app.button(key="paper_example").click().run()
+    assert not app.exception
+    assert app.session_state["last_pass_probability"] == pytest.approx(.266, abs=.001)

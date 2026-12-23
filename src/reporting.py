@@ -11,11 +11,65 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import seaborn as sns
+from scipy.stats import mannwhitneyu
 from sklearn.calibration import calibration_curve
 from sklearn.metrics import ConfusionMatrixDisplay, RocCurveDisplay
-from src.config import BINS, FEATURES, LIMITATION, TITLE
+from src.config import BINS, FEATURES, LIMITATION, SEED, TITLE
 from src.modeling import bin_label
 from src.uncertainty import wilson_interval
+
+
+PERMUTATIONS = 10_000
+INDEXED_TABLES = {"summary", "by_outcome", "pearson", "spearman"}
+
+
+def chi_square(table: np.ndarray) -> float:
+    """Pearson chi-square for a contingency table; empty rows and columns are dropped."""
+    table = table[table.sum(axis=1) > 0][:, table.sum(axis=0) > 0]
+    expected = np.outer(table.sum(axis=1), table.sum(axis=0)) / table.sum()
+    return float(((table - expected) ** 2 / expected).sum())
+
+
+def association_tests(frame: pd.DataFrame, y: pd.Series,
+                      permutations: int = PERMUTATIONS) -> pd.DataFrame:
+    """Permutation chi-square on the bins, Mann-Whitney U on the raw values (paper section 3.4)."""
+    rows, labels = [], y.to_numpy()
+    rng = np.random.default_rng(SEED)
+    for feature, edges in BINS.items():
+        values = frame[feature].to_numpy(dtype=float)
+        keep = ~np.isnan(values)
+        values, outcome = values[keep], labels[keep]
+        bins = np.digitize(values, edges)
+        totals = np.bincount(bins, minlength=4)
+
+        def statistic(current):
+            passed = np.bincount(bins[current == 1], minlength=4)
+            return chi_square(np.column_stack([totals - passed, passed]))
+
+        observed = statistic(outcome)
+        extreme = sum(statistic(rng.permutation(outcome)) >= observed - 1e-9
+                      for _ in range(permutations))
+        passed, failed = values[outcome == 1], values[outcome == 0]
+        test = mannwhitneyu(passed, failed, alternative="two-sided")
+        rows.append({"feature": feature, "chi_square": observed,
+                     "cramers_v": float(np.sqrt(observed / len(values))),
+                     "p_permutation": (extreme + 1) / (permutations + 1),
+                     "p_mann_whitney": float(test.pvalue),
+                     "rank_biserial": float(2 * test.statistic / (len(passed) * len(failed)) - 1)})
+    return pd.DataFrame(rows)
+
+
+def grade_dependence(frame: pd.DataFrame, y: pd.Series) -> pd.DataFrame:
+    """How strongly G1 and G2 move together, overall and inside each outcome class."""
+    groups = [("All students", y.notna()), ("Passed", y == 1), ("Failed", y == 0)]
+    rows = [{"group": name, "students": int(mask.sum()),
+             "spearman": float(frame.loc[mask, "G1"].corr(frame.loc[mask, "G2"], method="spearman"))}
+            for name, mask in groups]
+    table = pd.crosstab(np.digitize(frame.G1, BINS["G1"]), np.digitize(frame.G2, BINS["G2"])).to_numpy()
+    v = float(np.sqrt(chi_square(table) / (table.sum() * (min(table.shape) - 1))))
+    for row in rows:
+        row["binned_cramers_v"] = v if row["group"] == "All students" else np.nan
+    return pd.DataFrame(rows)
 
 
 def statistical_analysis(frame: pd.DataFrame, y: pd.Series) -> dict:
@@ -42,7 +96,9 @@ def statistical_analysis(frame: pd.DataFrame, y: pd.Series) -> dict:
     return {"summary": summaries, "by_outcome": by_outcome,
             "pearson": observed.corr(method="pearson"),
             "spearman": observed.corr(method="spearman"),
-            "conditional": pd.DataFrame(counts)}
+            "conditional": pd.DataFrame(counts),
+            "associations": association_tests(frame, y),
+            "dependence": grade_dependence(frame, y)}
 
 
 def write_reports(bundle: dict, output: Path) -> None:
@@ -54,14 +110,14 @@ def write_reports(bundle: dict, output: Path) -> None:
                       ("baselines", "baselines")]:
         bundle[key].to_csv(output / f"{name}.csv", index=False)
     for name, frame in bundle["statistics"].items():
-        frame.to_csv(output / f"{name}.csv", index=name != "conditional")
+        frame.to_csv(output / f"{name}.csv", index=name in INDEXED_TABLES)
     metadata = {**bundle["metadata"], "selected_model": bundle["model_name"],
                 "train_indices": bundle["train_indices"].tolist(),
                 "test_indices": bundle["test_indices"].tolist(),
                 "features": FEATURES,
                 "selection": "Lowest training-only five-fold CV Brier score; log loss breaks ties",
                 "calibration": "Nested five-fold sigmoid calibration, ensemble=False",
-                "schema_version": 3}
+                "schema_version": 4}
     (output / "experiment_metadata.json").write_text(json.dumps(metadata, indent=2), encoding="utf-8")
     sns.set_theme(style="whitegrid", palette="deep")
     fig, ax = plt.subplots(figsize=(6, 5))
@@ -117,6 +173,12 @@ def research_report(bundle: dict) -> str:
          f"{num(r.test_fail_recall)} | {num(r.test_roc_auc)} | {num(r.test_brier)} |"
          for r in bundle["baselines"].itertuples()])
     rule, chosen = base.loc["Rule: pass if G2 >= 10"], base.loc["Selected Naive Bayes"]
+    association_table = "\n".join(
+        ["| Predictor | Chi-square | Cramer's V | Permutation p | Mann-Whitney p | Rank-biserial |",
+         "|---|---|---|---|---|---|"] +
+        [f"| {r.feature} | {r.chi_square:.1f} | {r.cramers_v:.3f} | {r.p_permutation:.4f} | "
+         f"{r.p_mann_whitney:.2g} | {r.rank_biserial:.3f} |"
+         for r in bundle["statistics"]["associations"].itertuples()])
     return f"""# {TITLE}
 
 ## Abstract
@@ -219,6 +281,12 @@ These single-factor observed frequencies differ from the smoothed model likeliho
 Missing observations are excluded pairwise from descriptive statistics, not filled with invented measurements.
 Correlations and what-if curves show associations and model sensitivity, not causal effects.
 
+## Association tests (training data)
+{association_table}
+
+Each p-value is compared with the Bonferroni level 0.05/4 = 0.0125. The permutation test uses
+{PERMUTATIONS:,} shuffles. See dependence.csv for the G1-G2 dependence check.
+
 ## Ethics and limitations
 {population_note} Gender exclusion does not remove proxy bias.
 No completed subgroup fairness audit is claimed in this revision.
@@ -251,7 +319,7 @@ def evidence_archive(bundle: dict) -> bytes:
                           ("baselines", "baselines")]:
             archive.writestr(f"{name}.csv", bundle[key].to_csv(index=False))
         for name, table in bundle["statistics"].items():
-            archive.writestr(f"{name}.csv", table.to_csv(index=name != "conditional"))
+            archive.writestr(f"{name}.csv", table.to_csv(index=name in INDEXED_TABLES))
         archive.writestr("research_notes.md", research_report(bundle))
         metadata = {**bundle["metadata"], "selected_model": bundle["model_name"],
                     "features": FEATURES, "seed": 42,

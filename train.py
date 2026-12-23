@@ -16,7 +16,7 @@ def train() -> dict:
         bundle = run_experiment(frame, y)
     metadata["trained_at_utc"] = datetime.now(timezone.utc).isoformat()
     bundle["metadata"] = metadata
-    bundle["schema_version"] = 3
+    bundle["schema_version"] = 4
     # Only aggregated statistics and trained models are serialized, no student rows.
     ix = bundle["train_indices"]
     bundle["statistics"] = statistical_analysis(frame.iloc[ix], y.iloc[ix])

@@ -10,7 +10,7 @@
   "course": "Portuguese language",
   "dataset_name": "UCI Portuguese-language course",
   "source": "Official UCI Portuguese-language dataset; real observational records",
-  "trained_at_utc": "2026-12-23T10:45:33.350193+00:00",
+  "trained_at_utc": "2026-12-23T11:37:07.504789+00:00",
   "selected_model": "Calibrated Naive Bayes",
   "train_indices": [
     151,
@@ -673,5 +673,5 @@
   ],
   "selection": "Lowest training-only five-fold CV Brier score; log loss breaks ties",
   "calibration": "Nested five-fold sigmoid calibration, ensemble=False",
-  "schema_version": 3
+  "schema_version": 4
 }
