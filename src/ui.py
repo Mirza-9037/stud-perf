@@ -7,21 +7,21 @@ import streamlit.components.v1 as components
 
 
 COLORS = {
-    "ink": "#17203D",
-    "ink_soft": "#28355E",
-    "muted": "#566079",
-    "rule": "#DCE0EC",
-    "rule_soft": "#EAEDF5",
+    "ink": "#262626",
+    "ink_soft": "#333333",
+    "muted": "#5C5C5C",
+    "rule": "#E0E0E0",
+    "rule_soft": "#EEEEEE",
     "paper": "#FFFFFF",
-    "ground": "#F3F4F9",
-    "accent": "#3447D4",
-    "accent_soft": "#EEF0FC",
-    "pass": "#0B7A70",
-    "pass_soft": "#E9F5F3",
-    "fail": "#C2461B",
-    "fail_soft": "#FCF0EB",
-    "amber": "#A86A00",
-    "amber_soft": "#FBF5E8",
+    "ground": "#FFFFFF",
+    "accent": "#9E3B3B",
+    "accent_soft": "#F2F2F2",
+    "pass": "#262626",
+    "pass_soft": "#F0F0F0",
+    "fail": "#9E3B3B",
+    "fail_soft": "#F7EDED",
+    "amber": "#5C5C5C",
+    "amber_soft": "#F5F5F5",
 }
 
 
@@ -31,26 +31,27 @@ def inject_theme() -> None:
         """
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@500;600;700;800&family=Source+Sans+3:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,600&display=swap');
 
 :root {
-  --ink: #17203D;
-  --muted: #566079;
-  --rule: #DCE0EC;
-  --rule-soft: #EAEDF5;
+  --ink: #262626;
+  --muted: #5C5C5C;
+  --rule: #E0E0E0;
+  --rule-soft: #EEEEEE;
   --paper: #FFFFFF;
-  --ground: #F3F4F9;
-  --accent: #3447D4;
-  --accent-soft: #EEF0FC;
-  --pass: #0B7A70;
-  --pass-soft: #E9F5F3;
-  --fail: #C2461B;
-  --fail-soft: #FCF0EB;
-  --amber: #A86A00;
+  --ground: #FFFFFF;
+  --accent: #9E3B3B;
+  --accent-soft: #F2F2F2;
+  --pass: #262626;
+  --pass-soft: #F0F0F0;
+  --fail: #9E3B3B;
+  --fail-soft: #F7EDED;
+  --amber: #5C5C5C;
   --radius-sm: 8px;
   --radius-md: 12px;
   --radius-lg: 16px;
-  --shadow-xs: 0 1px 2px rgba(23, 32, 61, 0.04);
-  --shadow-sm: 0 4px 16px rgba(23, 32, 61, 0.05);
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.04);
+  --shadow-sm: 0 4px 16px rgba(0, 0, 0, 0.05);
 }
 
 body, .stApp {
@@ -65,7 +66,7 @@ body, .stApp {
 }
 header[data-testid="stHeader"] { background: transparent; }
 
-h1, h2, h3, .brand b, .verdict__number, .stat strong, .rq-card__id {
+h1, h2, h3, .brand b, .stat strong, .rq-card__id {
   font-family: "Schibsted Grotesk", -apple-system, BlinkMacSystemFont, sans-serif !important;
   color: var(--ink);
   letter-spacing: -0.025em;
@@ -76,63 +77,22 @@ h1, h2, h3, .brand b, .verdict__number, .stat strong, .rq-card__id {
 }
 
 /* Sidebar */
-section[data-testid="stSidebar"] {
-  background: linear-gradient(180deg, #17203D 0%, #121A33 100%);
-  border-right: 1px solid rgba(255, 255, 255, 0.06);
-}
-section[data-testid="stSidebar"] * { color: #E8EAF5; }
-section[data-testid="stSidebar"] [role="radiogroup"] { gap: 0.25rem; }
+section[data-testid="stSidebar"] { background: #000000; }
+section[data-testid="stSidebar"] * { color: #E6E6E6; }
+section[data-testid="stSidebar"] [role="radiogroup"] { gap: 2px; }
 section[data-testid="stSidebar"] [role="radiogroup"] label {
-  padding: 0.6rem 0.85rem;
-  border-radius: var(--radius-sm);
-  width: 100%;
-  transition: background-color 140ms ease, transform 140ms ease;
-  border-left: 3px solid transparent;
+  width: 100%; min-height: 44px; margin: 0; padding: 0.55rem 0.8rem; border-left: 3px solid transparent;
 }
-section[data-testid="stSidebar"] [role="radiogroup"] label:hover {
-  background: rgba(255, 255, 255, 0.07);
-}
-section[data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked) {
-  background: rgba(52, 71, 212, 0.92);
-  border-left-color: #9FB0FF;
-  font-weight: 600;
-}
-.brand {
-  padding-bottom: 1.1rem;
-  margin-bottom: 1rem;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
-}
-.brand b { display: block; font-size: 1.55rem; color: #FFFFFF; line-height: 1.1; }
-.brand span { display: block; color: #B7BDD8; font-size: 0.9rem; margin-top: 0.25rem; }
-.brand .pill {
-  display: inline-block;
-  margin-top: 0.6rem;
-  padding: 0.16rem 0.55rem;
-  border-radius: 999px;
-  font-size: 0.72rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  background: rgba(159, 176, 255, 0.16);
-  color: #D6DDFF;
-  border: 1px solid rgba(159, 176, 255, 0.26);
-}
-.side-note {
-  border-top: 1px solid rgba(255, 255, 255, 0.12);
-  padding-top: 1rem;
-  margin-top: 1.2rem;
-  font-size: 0.86rem;
-  line-height: 1.55;
-  color: #C7CEE6;
-}
-.side-note strong { color: #FFFFFF; display: block; margin-bottom: 0.15rem; font-size: 0.88rem; }
-.side-note .side-metric {
-  display: flex;
-  justify-content: space-between;
-  padding: 0.18rem 0;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-}
-.side-note .side-metric:last-child { border-bottom: none; }
+section[data-testid="stSidebar"] [role="radiogroup"] label > div:first-child { display: none; }
+section[data-testid="stSidebar"] [role="radiogroup"] label:hover { background: #1A1A1A; }
+section[data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked) { background: #262626; border-left-color: #B45353; }
+section[data-testid="stSidebar"] [role="radiogroup"] label:has(input:focus-visible) { outline: 2px solid #FFFFFF; }
+.brand { padding-bottom: 1rem; margin-bottom: 0.8rem; border-bottom: 1px solid #333333; }
+.brand b { display: block; font-size: 1.5rem; color: #FFFFFF; }
+.brand span { display: block; font-size: 0.9rem; color: #A3A3A3; }
+.side-note { border-top: 1px solid #333333; padding-top: 1rem; margin-top: 1.2rem; font-size: 0.86rem; line-height: 1.7; }
+.side-note strong { display: block; }
+.side-note .side-metric { display: flex; justify-content: space-between; }
 
 /* Page & section headers */
 .page-head {
@@ -179,82 +139,6 @@ section[data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked) {
   color: var(--muted);
   margin-bottom: 0.35rem;
 }
-
-/* Signature Probability Verdict Card */
-.verdict {
-  background: var(--paper);
-  border: 1px solid var(--rule);
-  border-top: 5px solid var(--tone);
-  border-radius: var(--radius-lg);
-  padding: 1.45rem 1.65rem 1.35rem;
-  box-shadow: var(--shadow-sm);
-}
-.verdict__top {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 0.75rem;
-  flex-wrap: wrap;
-}
-.verdict__label {
-  font-size: 0.88rem;
-  font-weight: 600;
-  color: var(--muted);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-}
-.verdict__badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  padding: 0.24rem 0.7rem;
-  border-radius: 999px;
-  background: var(--tone-soft);
-  color: var(--tone);
-  font-size: 0.85rem;
-  font-weight: 700;
-}
-.verdict__number {
-  font-size: clamp(3.3rem, 6.5vw, 4.9rem);
-  font-weight: 800;
-  line-height: 1.02;
-  margin-top: 0.45rem;
-  font-variant-numeric: tabular-nums;
-}
-.prob-bar {
-  position: relative;
-  height: 10px;
-  border-radius: 999px;
-  background: var(--fail-soft);
-  overflow: visible;
-  margin: 0.9rem 0 0.5rem;
-  border: 1px solid var(--rule-soft);
-}
-.prob-bar__fill {
-  height: 100%;
-  border-radius: 999px;
-  background: linear-gradient(90deg, var(--pass), #14A092);
-  transition: width 220ms ease;
-}
-.prob-bar__mark {
-  position: absolute;
-  top: -4px;
-  bottom: -4px;
-  width: 2px;
-  background: var(--ink);
-  border-radius: 2px;
-}
-.verdict__meta {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.75rem;
-  margin-top: 0.85rem;
-  padding-top: 0.85rem;
-  border-top: 1px solid var(--rule-soft);
-}
-.verdict__meta span { display: block; font-size: 0.78rem; color: var(--muted); }
-.verdict__meta strong { display: block; font-size: 1rem; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
-.verdict__foot { margin: 0.7rem 0 0; color: var(--muted); font-size: 0.86rem; }
 
 /* Metric Strip */
 .stats {
@@ -339,7 +223,7 @@ section[data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked) {
 }
 .paper-banner__authors {
   margin: 0.35rem 0 0.2rem;
-  color: #36415E;
+  color: #333333;
   font-size: 0.92rem;
   line-height: 1.45;
 }
@@ -356,7 +240,7 @@ section[data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked) {
   box-shadow: var(--shadow-xs);
 }
 .note strong { display: block; color: var(--ink); font-size: 0.94rem; }
-.note p { margin: 0.22rem 0 0; color: #414B66; font-size: 0.92rem; line-height: 1.48; }
+.note p { margin: 0.22rem 0 0; color: #444444; font-size: 0.92rem; line-height: 1.48; }
 
 /* Charts, expanders, tabs, buttons */
 [data-testid="stPlotlyChart"] {
@@ -402,8 +286,36 @@ section[data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked) {
 }
 @media (max-width: 640px) {
   .block-container { padding: 3.4rem 1rem 3rem; }
-  .verdict__meta { grid-template-columns: 1fr 1fr; }
 }
+.stApp { background: #FFFFFF; }
+.stApp [data-testid="stMain"] :is(p, label, button, li) { font-family: "IBM Plex Sans", Arial, sans-serif; }
+.stApp [data-testid="stMain"] :is(h1, h2) { font-family: "Source Serif 4", Georgia, serif !important; color: #000; letter-spacing: 0; }
+.stApp .page-head { border-bottom: 1px solid #000; margin-bottom: 1.4rem; padding-bottom: 0.9rem; }
+.stApp .page-head p, .stApp .section-head p { color: #5C5C5C; }
+.stApp .section-head { margin-top: 2.4rem; border-top: 1px solid #E6E6E6; padding-top: 1.2rem; }
+.stApp [data-testid="stPlotlyChart"] { border: 0; box-shadow: none; padding: 0; border-radius: 0; }
+.stApp [data-testid="stExpander"], .stApp [data-testid="stExpander"] details { border-color: #E6E6E6 !important; border-radius: 4px !important; }
+.stApp [data-testid="stButton"] button, .stApp [data-testid="stDownloadButton"] button { border-radius: 4px; border-color: #262626; }
+.stApp [data-testid="stTabs"] [role="tab"][aria-selected="true"] { color: #000; }
+.stApp [data-testid="stButton"] button:is(:hover,:focus,:active), .stApp [data-testid="stDownloadButton"] button:is(:hover,:focus,:active) { color: #9E3B3B; border-color: #9E3B3B; background: #FFF; }
+.stApp .note { border: 0; border-left: 3px solid #9E3B3B; border-radius: 0; box-shadow: none; }
+
+/* Shared research-page components */
+.stApp { background: #FFFFFF; }
+.stApp .page-ref { color: #5C5C5C; font-size: 0.85rem; margin-top: 0.4rem; }
+.stApp .finding { font-family: "Source Serif 4", Georgia, serif; font-size: 1.3rem; line-height: 1.45; color: #000;
+  border-left: 3px solid #9E3B3B; padding: 0.1rem 0 0.1rem 1rem; margin: 0 0 1.6rem; max-width: 62ch; }
+.stApp .stats { gap: 0 1.6rem; }
+.stApp .stat { border: 0; border-top: 2px solid #000; border-radius: 0; box-shadow: none; background: none; padding: 0.6rem 0 1rem; }
+.stApp .flow { list-style: none; padding: 0; margin: 0.5rem 0 1rem; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1rem; counter-reset: s; }
+.stApp .flow li { counter-increment: s; border-top: 2px solid #000; padding-top: 0.6rem; margin: 0; }
+.stApp .flow li::before { content: counter(s); font-family: "Source Serif 4", Georgia, serif; font-size: 1.5rem; display: block; }
+.stApp .flow b { display: block; }
+.stApp .flow span { color: #5C5C5C; font-size: 0.9rem; }
+.stApp [data-testid="stTabs"] [role="tablist"] { overflow-x: auto; }
+.stApp .paper-banner { border: 0; border-top: 2px solid #000; border-radius: 0; box-shadow: none; background: none; padding: 0.8rem 0 1rem; }
+.stApp .rq-card { border: 0; border-top: 2px solid #000; border-radius: 0; box-shadow: none; background: none; padding: 0.8rem 0 1rem; }
+@media (max-width: 900px) { .stApp .flow { grid-template-columns: 1fr; } }
 </style>
         """,
         unsafe_allow_html=True,
@@ -413,30 +325,27 @@ section[data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked) {
 def sidebar_brand() -> None:
     st.sidebar.markdown(
         '<div class="brand"><b>StudPerf</b>'
-        '<span>Pass probability, shown step by step</span>'
-        '<span class="pill">Naive Bayes · UCI</span></div>',
+        '<span>Student pass probability</span></div>',
         unsafe_allow_html=True,
     )
 
 
-def sidebar_model_card(dataset_name: str, rows: int, accuracy: float) -> None:
+def sidebar_model_card(dataset_name: str, rows: int, accuracy: float, split: str) -> None:
     st.sidebar.markdown(
         f'<div class="side-note">'
         f'<strong>{escape(dataset_name)}</strong>'
         f'<div class="side-metric"><span>Records</span><span>{rows:,}</span></div>'
         f'<div class="side-metric"><span>Held-out accuracy</span><span>{accuracy:.1%}</span></div>'
-        f'<div class="side-metric"><span>Split</span><span>80 / 20</span></div>'
+        f'<div class="side-metric"><span>Split</span><span>{escape(split)}</span></div>'
         f'</div>',
         unsafe_allow_html=True,
     )
 
 
-def page_header(title: str, description: str, eyebrow: str | None = None) -> None:
-    tag = f'<span class="eyebrow">{escape(eyebrow)}</span>' if eyebrow else ""
-    st.markdown(
-        f'<div class="page-head">{tag}<h1>{escape(title)}</h1><p>{escape(description)}</p></div>',
-        unsafe_allow_html=True,
-    )
+def page_header(title: str, description: str, reference: str | None = None) -> None:
+    ref = f'<div class="page-ref">{escape(reference)}</div>' if reference else ""
+    st.markdown(f'<div class="page-head"><h1>{escape(title)}</h1><p>{escape(description)}</p>{ref}</div>',
+                unsafe_allow_html=True)
 
 
 def section_header(title: str, description: str | None = None) -> None:
@@ -475,38 +384,74 @@ def paper_banner(title: str, authors: list[str], affiliation: str) -> None:
     )
 
 
-def probability_result(probability: float, threshold: float) -> None:
+def probability_result(probability: float, threshold: float, prior: float) -> None:
     passed = probability >= threshold
-    tone = COLORS["pass" if passed else "fail"]
-    tone_soft = COLORS["pass_soft" if passed else "fail_soft"]
     label = "Likely pass" if passed else "Likely fail"
-    pct = max(0.0, min(100.0, probability * 100))
-    thresh_pct = max(0.0, min(100.0, threshold * 100))
     st.markdown(
-        f'<div class="verdict" style="--tone:{tone};--tone-soft:{tone_soft}">'
-        f'<div class="verdict__top">'
-        f'<span class="verdict__label">Estimated chance of passing</span>'
-        f'<span class="verdict__badge">{label}</span>'
-        f'</div>'
-        f'<div class="verdict__number">{probability:.1%}</div>'
-        f'<div class="prob-bar" aria-label="Pass probability meter">'
-        f'<div class="prob-bar__fill" style="width:{pct:.1f}%"></div>'
-        f'<div class="prob-bar__mark" style="left:{thresh_pct:.1f}%" title="Decision threshold {threshold:.0%}"></div>'
-        f'</div>'
-        f'<div class="verdict__meta">'
-        f'<div><span>Fail probability</span><strong>{1 - probability:.1%}</strong></div>'
-        f'<div><span>Threshold</span><strong>{threshold:.0%}</strong></div>'
-        f'<div><span>Out of 100 similar</span><strong>~{round(probability * 100)} pass</strong></div>'
-        f'</div>'
-        f'<p class="verdict__foot">Retrospective model estimate based on UCI data — not a guaranteed outcome.</p>'
-        f'</div>',
+        f'<div class="result result--{"pass" if passed else "fail"}" role="status">'
+        f'<div class="result__verdict">{label}</div>'
+        f'<div class="result__number">{probability:.1%}</div>'
+        f'<div class="result__caption">chance of passing, {1 - probability:.1%} chance of failing</div>'
+        f'<div class="scale" role="img" aria-label="Pass probability {probability:.1%}, threshold {threshold:.0%}">'
+        f'<div class="scale__fill" style="width:{probability:.2%}"></div>'
+        f'<div class="scale__threshold" style="left:{threshold:.2%}"></div>'
+        f'<div class="scale__prior" style="left:{prior:.2%}"></div></div>'
+        f'<div class="scale__ends"><span>0%</span><span>100%</span></div>'
+        f'<div class="scale__key"><span><i class="key-line"></i>Threshold {threshold:.0%}</span>'
+        f'<span><i class="key-dot"></i>Starting odds {prior:.1%}</span></div></div>',
         unsafe_allow_html=True,
     )
 
 
+def inject_predict_theme() -> None:
+    """New design, applied to the Predict page only until it is approved."""
+    st.markdown(
+        """
+<style>
+.result { background: #262626; color: #FFF; border-radius: 4px; padding: 1.6rem 1.8rem; font-family: "IBM Plex Sans", Arial, sans-serif; }
+.result--fail { background: #8A3232; }
+.result__verdict { font-family: "Source Serif 4", Georgia, serif; font-size: 1.9rem; font-weight: 600; }
+.result__number { font-size: clamp(3.6rem, 7vw, 5.6rem); font-weight: 600; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.result__caption { color: #E6E6E6; }
+.scale { position: relative; height: 14px; margin-top: 1.5rem; background: rgba(255,255,255,0.22); }
+.scale__fill { height: 100%; background: #FFF; }
+.scale__threshold { position: absolute; top: -7px; bottom: -7px; width: 3px; margin-left: -1.5px; background: #000; outline: 1px solid #FFF; }
+.scale__prior { position: absolute; top: 2px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: #8C8C8C; border: 2px solid #000; box-sizing: border-box; }
+.scale__ends, .scale__key { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0.3rem 1.2rem; font-size: 0.82rem; margin-top: 0.55rem; color: #E6E6E6; }
+.scale__key { justify-content: flex-start; }
+.key-line, .key-dot { display: inline-block; margin-right: 0.4rem; vertical-align: -1px; }
+.key-line { width: 3px; height: 13px; background: #000; outline: 1px solid #FFF; }
+.key-dot { width: 10px; height: 10px; border-radius: 50%; background: #8C8C8C; border: 2px solid #000; box-sizing: border-box; }
+@media (max-width: 640px) {
+  .st-key-predict_top [data-testid="stHorizontalBlock"] { flex-direction: column-reverse; }
+  .st-key-predict_top [data-testid="stColumn"] { flex: 0 0 auto !important; width: 100% !important; }
+  .stApp .page-head h1 { font-size: 1.7rem; }
+  .stApp .page-head p { display: none; }
+  .result { padding: 1rem 1.1rem; }
+  .result__verdict { font-size: 1.4rem; }
+  .result__number { font-size: 3rem; }
+  .scale { margin-top: 0.8rem; }
+  .scale__ends { display: none; }
+  .stApp .block-container { padding-top: 3.2rem; }
+}
+</style>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+def finding(text: str) -> None:
+    st.markdown(f'<p class="finding">{escape(text)}</p>', unsafe_allow_html=True)
+
+
+def flow(steps: list[tuple[str, str]]) -> None:
+    items = "".join(f"<li><b>{escape(a)}</b><span>{escape(b)}</span></li>" for a, b in steps)
+    st.markdown(f'<ol class="flow">{items}</ol>', unsafe_allow_html=True)
+
+
 def callout(title: str, body: str, tone: str = "accent") -> None:
     st.markdown(
-        f'<div class="note" style="--tone:{COLORS.get(tone, "#A86A00")}">'
+        f'<div class="note" style="--tone:{COLORS.get(tone, COLORS["muted"])}">'
         f'<strong>{escape(title)}</strong><p>{escape(body)}</p></div>',
         unsafe_allow_html=True,
     )
@@ -518,14 +463,15 @@ def style_figure(fig):
         template="plotly_white",
         paper_bgcolor=COLORS["paper"],
         plot_bgcolor=COLORS["paper"],
-        font={"family": "Source Sans 3, -apple-system, sans-serif", "color": COLORS["ink"], "size": 13},
+        # A system font: web fonts that load late make Plotly mis-measure and clip text.
+        font={"family": "Arial, Helvetica, sans-serif", "color": COLORS["ink"], "size": 12},
+        title_text="",
         margin={"l": 24, "r": 24, "t": 44, "b": 28},
         legend={"orientation": "h", "y": 1.04, "yanchor": "bottom", "x": 0},
         hoverlabel={"bgcolor": COLORS["ink"], "font_color": "white", "bordercolor": COLORS["ink"]},
-        title={"font": {"family": "Schibsted Grotesk, sans-serif", "size": 15, "color": COLORS["ink"]}, "x": 0.02},
     )
     fig.update_xaxes(showgrid=False, zeroline=False, automargin=True, linecolor=COLORS["rule"])
-    fig.update_yaxes(gridcolor="#EEF0F6", zeroline=False, automargin=True, linecolor=COLORS["rule"])
+    fig.update_yaxes(gridcolor="#EEEEEE", zeroline=False, automargin=True, linecolor=COLORS["rule"])
     return fig
 
 

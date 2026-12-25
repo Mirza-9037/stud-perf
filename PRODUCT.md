@@ -50,8 +50,8 @@ StudPerf combines an interactive student-performance predictor with an inspectab
 - Reproducible 80/20 stratified experiment with training-only model selection.
 - Saved calibrated categorical Naive Bayes bundle and exact Bayes explanation tests.
 - Aggregate descriptive statistics, correlations, conditional probabilities, held-out metrics, Wilson intervals, and paired bootstrap intervals.
-- Twenty-six passing automated tests covering the data contract, model, uncertainty calculations, dashboard flows, and exports.
-- No approved StudPerf logo, custom typeface, institutional identity, student photography, testimonial, or commercial claim is available and none should be fabricated.
+- Nineteen automated tests covering the data contract, model, uncertainty calculations, dashboard flows, and exports.
+- No approved StudPerf logo, institutional identity, student photography, testimonial, or commercial claim is available and none should be fabricated.
 
 ## Product Principles
 

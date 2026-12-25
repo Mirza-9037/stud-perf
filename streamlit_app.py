@@ -30,6 +30,9 @@ from src.reporting import evidence_archive
 from src.ui import (
     PLOT_CONFIG,
     callout,
+    finding,
+    flow,
+    inject_predict_theme,
     inject_theme,
     metric_strip,
     page_header,
@@ -83,32 +86,24 @@ def load_paper_example():
 
 
 def prediction(bundle):
-    page_header(
-        "Will this student pass?",
-        "Enter four study-related values to get a calibrated pass probability, its step-by-step Bayes evidence, and sensitivity analysis (RQ3).",
-        eyebrow="Interactive Predictor · RQ3",
-    )
+    inject_predict_theme()
+    page_header("Will this student pass?", "Set four study-related values. The result updates as you go.")
     for feature in FEATURES:
         st.session_state.setdefault(
             feature,
             int(st.session_state.get("last_row", pd.DataFrame([DEFAULTS]))[feature].iloc[0]),
         )
-    left, right = st.columns([1, 1.25], gap="large")
     values = {}
+    with st.container(key="predict_top"):
+        left, right = st.columns([1, 1.15], gap="large")
     with left:
-        st.markdown('<div class="panel-label">Student Profile Inputs</div>', unsafe_allow_html=True)
         for feature, label in zip(FEATURES, LABELS):
             if feature == "studytime":
-                values[feature] = st.select_slider(
-                    label,
-                    options=[1, 2, 3, 4],
-                    format_func=lambda x: STUDY_BANDS[x],
-                    key=feature,
-                )
+                values[feature] = st.select_slider(label, options=[1, 2, 3, 4],
+                                                   format_func=lambda x: STUDY_BANDS[x], key=feature)
             else:
                 values[feature] = st.slider(label, *BOUNDS[feature], key=feature)
         st.button("Load the paper’s worked example", on_click=load_paper_example, key="paper_example")
-        st.caption("Table 1 example: absences=2, study time=2 (2–5h), G1=8, G2=8 → raw 11.5%, calibrated 26.6%.")
         with st.expander("Change the decision threshold"):
             threshold = st.slider("Probability needed for “Likely pass”", 0.05, 0.95, 0.50, 0.05, key="threshold")
             st.caption("This changes only the label, not the underlying probability.")
@@ -116,325 +111,312 @@ def prediction(bundle):
     p = float(pass_probability(bundle["model"], row)[0])
     st.session_state["last_pass_probability"] = p
     st.session_state["last_row"] = row
+    details = bayes_breakdown(bundle["raw_model"], row)
     with right:
-        probability_result(p, threshold)
-        st.caption(f"Frequency reading: out of 100 students with this estimate, about {round(p * 100)} are expected to pass.")
-        plot(charts.dot_grid(p))
+        probability_result(p, threshold, float(details["priors"][1]))
         if abs(p - threshold) <= 0.1:
-            callout("Close to the threshold", "A small model difference could change the predicted label.", "amber")
+            callout("Close to the threshold", "A small model difference could change the predicted label.", "fail")
+        st.caption("A model estimate from past UCI data, not a guaranteed outcome.")
+    with left:
+        with st.expander("Show as 100 students"):
+            plot(charts.dot_grid(p))
 
-    section_header(
-        "What pushes the estimate",
-        "Raw Bayes log-odds evidence from each fixed interval before sigmoid calibration.",
-    )
-    plot(charts.evidence_bars(bayes_breakdown(bundle["raw_model"], row)))
+    section_header("What affects this result",
+                   "Evidence from each input in raw Bayes log-odds, before sigmoid calibration.")
+    plot(charts.evidence_bars(details, charts.CHARCOAL, charts.RED))
     st.button("See the full calculation", on_click=open_probability_explanation)
 
-    section_header(
-        "What if something changed? (RQ3)",
-        "Other inputs stay fixed. Shows model sensitivity to fixed intervals, not cause and effect.",
-    )
-    one, two = st.tabs(["Single factor sensitivity", "G1 × G2 probability surface"])
+    section_header("What if something changed?",
+                   "Other inputs stay fixed. This is model sensitivity (RQ3), not cause and effect.")
+    one, two = st.tabs(["One input", "Both grades"])
     with one:
-        feature = st.selectbox(
-            "Factor to explore",
-            FEATURES,
-            index=3,
-            format_func=lambda f: LABELS[FEATURES.index(f)],
-        )
+        feature = st.selectbox("Input to vary", FEATURES, index=3,
+                               format_func=lambda f: LABELS[FEATURES.index(f)])
         plot(charts.sensitivity(bundle["model"], row, feature, threshold))
+        st.caption(f"White dot: this student. Dashed line: {threshold:.0%} threshold.")
     with two:
         plot(charts.grade_surface(bundle["model"], row))
-        st.caption("The rectangular blocks come directly from the predeclared fixed grade intervals (<5, 5–10, 10–15, ≥15).")
+        st.caption("Colour shows the pass probability. The white dot is this student. "
+                   "The blocks come from the fixed grade intervals.")
 
     with st.expander("Limits and responsible use"):
         st.write(LIMITATION)
-        st.write("Results describe a retrospective single-cohort demonstration. Use this to support human review, never as a verdict on a student.")
+        st.write("Results describe a retrospective single-cohort demonstration. "
+                 "Use this to support human review, never as a verdict on a student.")
 
-    result = {
-        **values,
-        "pass_probability": p,
-        "fail_probability": 1 - p,
-        "classification": classification(p, threshold),
-        "threshold": threshold,
-        "actual_pass_mark": bundle["metadata"]["pass_mark"],
-    }
-    st.download_button(
-        "Download prediction CSV",
-        pd.DataFrame([result]).to_csv(index=False),
-        "prediction.csv",
-        "text/csv",
-    )
+    result = {**values, "pass_probability": p, "fail_probability": 1 - p,
+              "classification": classification(p, threshold), "threshold": threshold,
+              "actual_pass_mark": bundle["metadata"]["pass_mark"]}
+    st.download_button("Download prediction CSV", pd.DataFrame([result]).to_csv(index=False),
+                       "prediction.csv", "text/csv")
 
 
 def explain_bayes(bundle):
-    page_header(
-        "How this probability was calculated",
-        "Trace the exact step-by-step calculation from training-set priors to Laplace-smoothed likelihoods and sigmoid calibration (Section 3.2, Table 1).",
-        eyebrow="Bayes Derivation · Table 1",
-    )
+    page_header("How this probability was calculated",
+                "Four steps turn the student’s values into the number shown on Predict.",
+                "Paper section 3.2, Table 1")
     row = st.session_state.get("last_row", pd.DataFrame([DEFAULTS]))
-    st.dataframe(row.rename(columns=dict(zip(FEATURES, LABELS))), hide_index=True, width="stretch")
     details = bayes_breakdown(bundle["raw_model"], row)
     final = float(pass_probability(bundle["model"], row)[0])
-    metric_strip([
-        ("Prior P(Pass)", f"{details['priors'][1]:.1%}", "Training class share (439/519)"),
-        ("Raw Bayes", f"{details['posterior'][1]:.1%}", "After 4 interval likelihoods"),
-        ("Calibrated", f"{final:.1%}", "Sigmoid-mapped (shown in Predict)"),
-    ])
-    left, right = st.columns([1.15, 1], gap="large")
-    with left:
-        section_header("Log-odds contribution", "How each factor moves odds away from or toward passing.")
-        plot(charts.evidence_bars(details))
-    with right:
-        section_header("Prior → Raw → Calibrated", "Effect of the four inputs and post-hoc calibration.")
-        plot(charts.probability_stages(float(details["priors"][1]), float(details["posterior"][1]), final))
+    prior, raw = float(details["priors"][1]), float(details["posterior"][1])
+    counts = bundle["raw_model"].named_steps["bayes"].class_count_
+    finding("Follow the four steps below to see how this student’s values become a pass probability.")
+    st.dataframe(row.rename(columns=dict(zip(FEATURES, LABELS))), hide_index=True, width="stretch")
 
-    section_header("Exact formula & likelihood terms")
-    st.latex(r"J(c) = \hat{P}(c)\prod_{j=1}^{4}\hat{P}(b_j \mid c), \qquad P(\text{Pass}\mid x)=\frac{J(\text{Pass})}{J(\text{Pass})+J(\text{Fail})}")
-    st.dataframe(
-        details["terms"].style.format({"P(interval | Fail)": "{:.4f}", "P(interval | Pass)": "{:.4f}"}),
-        hide_index=True,
-        width="stretch",
-    )
-    st.latex(r"\hat{P}(b_j\mid c)=\frac{n_{c,b_j}+1}{n_c+4}")
+    section_header("Step 1. Starting odds", "The share of training students who passed, before any input is used.")
+    metric_strip([("Prior P(Pass)", f"{prior:.1%}", f"{counts[1]:.0f} of {counts.sum():.0f} training students")])
+
+    section_header("Step 2. Evidence and Bayes calculation",
+                   "How common this student’s interval is among passing and failing students.")
+    chart_tab, table_tab = st.tabs(["Chart", "Likelihood table"])
+    with chart_tab:
+        plot(charts.evidence_bars(details))
+    with table_tab:
+        st.dataframe(details["terms"].style.format({"P(interval | Fail)": "{:.4f}", "P(interval | Pass)": "{:.4f}"}),
+                     hide_index=True, width="stretch")
+        st.latex(r"\hat{P}(b_j\mid c)=\frac{n_{c,b_j}+1}{n_c+4}")
+        st.caption("Laplace smoothing adds 1 to each count, so no interval has zero probability.")
+    st.latex(r"J(c) = \hat{P}(c)\prod_{j=1}^{4}\hat{P}(b_j \mid c)")
     jf, jp = details["joint"]
-    st.code(
-        f"Fail joint score J(Fail) = {jf:.8f}\n"
-        f"Pass joint score J(Pass) = {jp:.8f}\n"
-        f"Raw P(Pass | x) = {jp:.8f} / ({jp:.8f} + {jf:.8f}) = {details['posterior'][1]:.4%}\n"
-        f"Calibrated P(Pass | x) = {final:.4%}"
-    )
-    callout(
-        "Conditional independence note",
-        "Naive Bayes treats G1 and G2 as independent pieces of evidence even though they are strongly correlated within classes. "
-        "Sigmoid calibration is fitted inside training folds to correct overconfidence from double-counted grade evidence.",
-        "amber",
-    )
+    st.code(f"J(Fail) = {jf:.8f}\nJ(Pass) = {jp:.8f}", language=None)
+
+    section_header("Step 3. Raw Bayes probability", "Bayes’ theorem turns the two joint scores into a probability.")
+    st.latex(r"P(\text{Pass}\mid x)=\frac{J(\text{Pass})}{J(\text{Pass})+J(\text{Fail})}")
+    metric_strip([("Raw Bayes", f"{raw:.1%}", "After the four inputs, before calibration")])
+    st.code(f"Raw P(Pass | x) = {details['posterior'][1]:.4%}", language=None)
+
+    section_header("Step 4. Calibrate", "A sigmoid curve fitted inside training folds adjusts the raw value.")
+    metric_strip([("Calibrated", f"{final:.1%}", "Shown on Predict")])
+    st.code(f"Calibrated P(Pass | x) = {final:.4%}", language=None)
+    plot(charts.probability_stages(prior, raw, final))
+    callout("Conditional independence note",
+            "Naive Bayes treats G1 and G2 as independent pieces of evidence even though they are strongly "
+            "correlated within classes. Sigmoid calibration is fitted inside training folds to correct "
+            "overconfidence from double-counted grade evidence.", "muted")
 
 
 def statistics(bundle):
     stats = bundle["statistics"]
-    page_header(
-        "What the student data shows",
-        f"Descriptive statistics, formal association tests, and conditional pass rates on the {len(bundle['train_indices'])} training records (RQ1, Tables 2–3, Figure 2).",
-        eyebrow="Exploratory Analysis · RQ1",
-    )
+    page_header("What the student data shows",
+                f"Patterns in the {len(bundle['train_indices'])} training records. None of them shows cause and effect.",
+                "RQ1, paper Tables 2–3 and Figure 2")
+    links = stats["associations"].set_index("feature")
+    finding(f"Period grades are linked to passing far more strongly (Cramér’s V {links.loc['G2', 'cramers_v']:.2f}) "
+            f"than study time ({links.loc['studytime', 'cramers_v']:.2f}) or absences "
+            f"({links.loc['absences', 'cramers_v']:.2f}).")
+    t_links, t_rates, t_dist, t_overlap, t_tables = st.tabs(
+        ["Factor links", "Pass rates", "Distributions", "Grade overlap", "Summary tables"])
 
-    section_header(
-        "Which factors are linked to passing? (Table 3)",
-        "Comparison of Cramér’s V (permutation chi-square on binned factors) and |rank-biserial r_rb| (Mann–Whitney U on raw values).",
-    )
-    tab_dual, tab_cramer, tab_table = st.tabs(["Dual effect sizes (Table 3)", "Cramér’s V only", "Full test values"])
-    with tab_dual:
-        plot(charts.dual_effect_sizes(stats["associations"]))
-    with tab_cramer:
-        plot(charts.effect_sizes(stats["associations"]))
-    with tab_table:
-        st.dataframe(
-            stats["associations"].style.format({
-                "chi_square": "{:.1f}",
-                "cramers_v": "{:.3f}",
-                "p_permutation": "{:.4f}",
-                "p_mann_whitney": "{:.2g}",
-                "rank_biserial": "{:.3f}",
-            }),
-            hide_index=True,
-            width="stretch",
-        )
-        st.caption("Bonferroni level: 0.05 / 4 = 0.0125. 10,000 permutations, seed 42.")
+    with t_links:
+        section_header("Which factors are linked to passing?",
+                       "Effect sizes from 0 (no link) to 1 (complete separation). Table 3.")
+        view = st.radio("Measure", ["Both effect sizes", "Cramér’s V only"], horizontal=True)
+        plot(charts.dual_effect_sizes(stats["associations"]) if view.startswith("Both")
+             else charts.effect_sizes(stats["associations"]))
+        with st.expander("Test values and how to read them"):
+            st.write("Cramér’s V comes from a permutation chi-square test on the binned values. "
+                     "Rank-biserial correlation comes from a Mann–Whitney U test on the raw values.")
+            table = stats["associations"].rename(columns={
+                "feature": "Factor", "chi_square": "Chi-square", "cramers_v": "Cramér’s V",
+                "p_permutation": "Permutation p", "p_mann_whitney": "Mann–Whitney p",
+                "rank_biserial": "Rank-biserial"})
+            st.dataframe(table.style.format({"Chi-square": "{:.1f}", "Cramér’s V": "{:.3f}",
+                                             "Permutation p": "{:.4f}", "Mann–Whitney p": "{:.2g}",
+                                             "Rank-biserial": "{:.3f}"}), hide_index=True, width="stretch")
+            st.caption("Bonferroni level: 0.05 / 4 = 0.0125. 10,000 permutations, seed 42.")
 
-    section_header(
-        "Observed pass rates by interval (Paper Figure 2)",
-        "Unadjusted training-set pass rates with 95% Wilson intervals. Small bins (n=4, n=7) have very wide intervals.",
-    )
-    tab_fig2, tab_any = st.tabs(["Paper Figure 2 (Absences & G2)", "Explore any factor"])
-    with tab_fig2:
-        plot(charts.paper_figure2(stats["conditional"]))
-        st.caption("Note: The ≥20 absence bin (n=7) and G2 <5 bin (n=4) are too small for reliable inference.")
-    with tab_any:
-        feature = st.selectbox(
-            "Student factor",
-            FEATURES,
-            key="stats_feature",
-            index=3,
-            format_func=lambda f: LABELS[FEATURES.index(f)],
-        )
+    with t_rates:
+        section_header("How often did students pass?", "Training-set pass rates with 95% Wilson intervals.")
+        mode = st.radio("View", ["Paper Figure 2", "Any factor"], horizontal=True)
+        if mode == "Paper Figure 2":
+            plot(charts.paper_figure2(stats["conditional"]))
+        else:
+            feature = st.selectbox("Student factor", FEATURES, key="stats_feature", index=3,
+                                   format_func=lambda f: LABELS[FEATURES.index(f)])
+            left, right = st.columns(2, gap="large")
+            with left:
+                st.markdown("**Student counts by outcome**")
+                plot(charts.outcome_counts(stats["conditional"], feature))
+            with right:
+                st.markdown("**Share who passed**")
+                plot(charts.pass_rates(stats["conditional"], feature))
+        st.caption("Groups with only a few students (see n) are too small for reliable inference.")
+
+    train_x = train_y = None
+    data_problem = ("The data file data/raw/student-por.csv is missing or damaged. "
+                    "Restore it from the repository to see this chart.")
+    if DATA_PATH.exists():
+        try:
+            train_x, train_y = load_training_subset(tuple(int(i) for i in bundle["train_indices"]))
+        except Exception:
+            pass
+    with t_dist:
+        section_header("How are passing and failing students spread?", "Overlaid training-set histograms. Table 2.")
+        dist_feat = st.selectbox("Distribution factor", FEATURES, index=3, key="dist_feature",
+                                 format_func=lambda f: LABELS[FEATURES.index(f)])
+        if train_x is None:
+            st.error(data_problem)
+        else:
+            plot(charts.feature_distribution(train_x, train_y, dist_feat))
+
+    with t_overlap:
+        section_header("The two grades move together",
+                       "This breaks the conditional-independence assumption of Naive Bayes.")
+        dep = stats["dependence"].set_index("group")
+        metric_strip([(f"G1–G2 Spearman, {name.lower()}", f"{dep.loc[name, 'spearman']:.3f}",
+                       f"{int(dep.loc[name, 'students'])} students") for name in dep.index])
+        st.caption(f"Cramér’s V between the binned grades: {dep.loc['All students', 'binned_cramers_v']:.3f}.")
         left, right = st.columns(2, gap="large")
         with left:
-            st.markdown("**Student counts by outcome**")
-            plot(charts.outcome_counts(stats["conditional"], feature))
+            method = st.radio("Correlation method", ["Spearman (rank)", "Pearson (linear)"], horizontal=True)
+            plot(charts.correlation(stats["spearman" if method.startswith("Spearman") else "pearson"]))
         with right:
-            st.markdown("**Share who passed (95% Wilson intervals)**")
-            plot(charts.pass_rates(stats["conditional"], feature))
+            st.markdown("**G1 against G2, training set**")
+            if train_x is None:
+                st.error(data_problem)
+            else:
+                plot(charts.g1_g2_dependence(train_x, train_y))
 
-    section_header(
-        "Feature distributions by outcome (Table 2)",
-        "Overlaid training-set histograms showing how strongly G1 and G2 separate passing and failing students.",
-    )
-    dist_feat = st.selectbox(
-        "Distribution factor",
-        FEATURES,
-        index=3,
-        key="dist_feature",
-        format_func=lambda f: LABELS[FEATURES.index(f)],
-    )
-    train_x, train_y = load_training_subset(tuple(int(i) for i in bundle["train_indices"]))
-    plot(charts.feature_distribution(train_x, train_y, dist_feat))
-
-    section_header(
-        "Correlation & G1–G2 dependence",
-        "Strong G1–G2 correlation violates the conditional-independence assumption of Naive Bayes.",
-    )
-    left, right = st.columns(2, gap="large")
-    with left:
-        method = st.radio("Correlation method", ["Spearman (rank)", "Pearson (linear)"], horizontal=True)
-        plot(charts.correlation(stats["spearman" if method.startswith("Spearman") else "pearson"]))
-    with right:
-        st.markdown("**G1 vs. G2 bubble scatter (training set)**")
-        plot(charts.g1_g2_dependence(train_x, train_y))
-
-    dep = stats["dependence"].set_index("group")
-    metric_strip([
-        (f"G1–G2 Spearman, {name.lower()}", f"{dep.loc[name, 'spearman']:.3f}", f"{int(dep.loc[name, 'students'])} students")
-        for name in dep.index
-    ])
-    st.caption(f"Cramér’s V between the binned G1 and G2 grades: {dep.loc['All students', 'binned_cramers_v']:.3f}.")
-
-    section_header("Center and spread (Table 2)")
-    st.dataframe(stats["summary"].round(3), width="stretch")
-    with st.expander("Compare students who passed and failed (by outcome)"):
-        st.dataframe(stats["by_outcome"].round(3), width="stretch")
-    st.caption("Study time is an ordered code from 1 to 4, not a number of hours.")
+    with t_tables:
+        section_header("Center and spread", "Table 2.")
+        st.dataframe(stats["summary"].round(3).rename(columns=str.capitalize), width="stretch")
+        with st.expander("Compare students who passed and failed"):
+            st.dataframe(stats["by_outcome"].round(3), width="stretch")
+        st.caption("Study time is an ordered code from 1 to 4, not a number of hours.")
 
 
 def performance(bundle):
-    page_header(
-        "How reliable is the model?",
-        f"Cross-validated model selection (RQ2, Table 4) and held-out evaluation on {len(bundle['test_indices'])} unseen students with Wilson & bootstrap intervals (RQ4, Table 5).",
-        eyebrow="Validation & Uncertainty · RQ2 & RQ4",
-    )
     result = bundle["test_metrics"].iloc[0]
+    truth = bundle["test_y"]
+    predicted = (bundle["test_probability"] >= 0.5).astype(int)
+    fails = int((truth == 0).sum())
+    found = int(((predicted == 0) & (truth == 0)).sum())
+    correct = int((predicted == truth).sum())
+    page_header("How reliable is the model?", f"Tested on {len(truth)} students the model never saw.",
+                "RQ2 and RQ4, paper Tables 4–5")
+    finding(f"The model judged {correct} of {len(truth)} students correctly and found {found} of the "
+            f"{fails} who failed. With so few failing students, that second figure is uncertain.")
     metric_strip([
-        ("Accuracy", f"{result['accuracy']:.3f}", "118 / 130 correct"),
-        ("Fail recall", f"{result['fail_recall']:.3f}", "15 / 20 fails found"),
-        ("ROC-AUC", f"{result['roc_auc']:.3f}", "Ranking quality"),
-        ("Brier score", f"{result['brier_score']:.3f}", "Lower is better"),
+        ("Accuracy", f"{result['accuracy']:.3f}", "Share of correct decisions"),
+        ("Fail recall", f"{result['fail_recall']:.3f}", "Share of failing students found"),
+        ("ROC-AUC", f"{result['roc_auc']:.3f}", "Ranking quality, 1 is perfect"),
+        ("Brier score", f"{result['brier_score']:.3f}", "Probability error, lower is better"),
     ])
+    t_test, t_prob, t_cut, t_cv, t_base = st.tabs(
+        ["Test results", "Probability quality", "Ranking and threshold", "Model selection", "Baselines"])
 
-    section_header("How uncertain are these? (Table 5)", "95% Wilson score intervals. Fail recall rests on only 20 test failures.")
-    plot(charts.interval_plot(bundle["intervals"]))
-    callout("Paired bootstrap calibration comparison", calibration_finding(bundle), "accent")
-
-    tab_cal, tab_rank, tab_dist, tab_cut = st.tabs([
-        "Calibration (Fig. 3)",
-        "ROC (Fig. 4) & PR curves",
-        "Confusion & probabilities",
-        "Threshold trade-off",
-    ])
-    with tab_cal:
-        plot(charts.reliability(bundle["test_y"], bundle["test_probability"], bundle["raw_test_probability"]))
-        st.caption("Five quantile bins hold 22–31 students each, so curve deviation carries substantial sampling error.")
-    with tab_rank:
+    with t_test:
+        section_header("How uncertain are these?", "95% Wilson score intervals. Table 5.")
+        plot(charts.interval_plot(bundle["intervals"]))
         left, right = st.columns(2, gap="large")
         with left:
-            st.markdown("**ROC curve (AUC = 0.951)**")
-            plot(charts.roc(bundle["test_y"], bundle["test_probability"]))
+            st.markdown("**Right and wrong decisions (threshold 0.50)**")
+            plot(charts.confusion(truth, bundle["test_probability"]))
         with right:
-            st.markdown("**Precision–Recall curves (Pass & Fail)**")
-            plot(charts.pr_curves(bundle["test_y"], bundle["test_probability"]))
-    with tab_dist:
+            st.markdown("**Predicted probabilities by actual outcome**")
+            plot(charts.probability_histogram(truth, bundle["test_probability"]))
+
+    with t_prob:
+        section_header("Do the probabilities match reality?",
+                       "Points near the dashed line mean the stated chance matched what happened. Figure 3.")
+        plot(charts.reliability(truth, bundle["test_probability"], bundle["raw_test_probability"]))
+        st.caption(f"Five quantile bins over {len(truth)} students, so the curve carries large sampling error.")
+        callout("Paired bootstrap calibration comparison", calibration_finding(bundle), "accent")
+
+    with t_cut:
+        section_header("How well does it rank students?", "Figure 4.")
         left, right = st.columns(2, gap="large")
         with left:
-            st.markdown("**Confusion matrix (threshold 0.50)**")
-            plot(charts.confusion(bundle["test_y"], bundle["test_probability"]))
+            st.markdown(f"**ROC curve (AUC = {result['roc_auc']:.3f})**")
+            plot(charts.roc(truth, bundle["test_probability"]))
         with right:
-            st.markdown("**Predicted probability distribution**")
-            plot(charts.probability_histogram(bundle["test_y"], bundle["test_probability"]))
-    with tab_cut:
-        plot(charts.threshold_tradeoff(bundle["test_y"], bundle["test_probability"]))
-        st.caption("For illustration only. Choose an operational threshold with educators on separate data, never this test set.")
+            st.markdown("**Precision–recall curves**")
+            plot(charts.pr_curves(truth, bundle["test_probability"]))
+        section_header("What changes if the threshold moves?")
+        plot(charts.threshold_tradeoff(truth, bundle["test_probability"]))
+        st.caption("For illustration only. Choose an operational threshold with educators on separate data, "
+                   "never this test set.")
 
-    section_header("Model selection: five-fold cross-validation (Table 4)", "Fitted on training data only; lowest mean Brier score wins.")
-    left, right = st.columns(2, gap="large")
-    with left:
-        st.markdown("**Brier score by fold**")
-        plot(charts.cv_folds(bundle["fold_metrics"]))
-    with right:
-        st.markdown("**Log loss by fold**")
-        plot(charts.cv_logloss_folds(bundle["fold_metrics"]))
+    with t_cv:
+        section_header("Five-fold cross-validation", "Training data only. Lowest mean Brier score wins. Table 4.")
+        left, right = st.columns(2, gap="large")
+        with left:
+            st.markdown("**Brier score by fold**")
+            plot(charts.cv_folds(bundle["fold_metrics"]))
+        with right:
+            st.markdown("**Log loss by fold**")
+            plot(charts.cv_logloss_folds(bundle["fold_metrics"]))
+        with st.expander("All metric tables (cross-validation, test and intervals)"):
+            st.dataframe(bundle["comparison"].round(4), hide_index=True, width="stretch")
+            st.dataframe(bundle["test_metrics"].round(4), hide_index=True, width="stretch")
+            st.dataframe(bundle["intervals"].round(4), hide_index=True, width="stretch")
 
-    section_header("Baseline comparison", "Comparing the selected model against simpler rules, logistic regression, and early-warning inputs.")
-    plot(charts.baseline_brier_chart(bundle["baselines"]))
-    st.dataframe(bundle["baselines"].round(3), hide_index=True, width="stretch")
-    st.write(rule_finding(bundle))
+    with t_base:
+        section_header("Is a simpler method as good?",
+                       "Simple rules, logistic regression and early-warning inputs, on the same students.")
+        st.write(rule_finding(bundle))
+        plot(charts.baseline_brier_chart(bundle["baselines"]))
+        names = {"model": "Model", "inputs": "Inputs", "test_accuracy": "Accuracy",
+                 "test_fail_recall": "Fail recall", "test_brier_score": "Brier", "test_brier": "Brier"}
+        table = bundle["baselines"].round(3).rename(columns=names)
+        st.dataframe(table[[c for c in dict.fromkeys(names.values()) if c in table]],
+                     hide_index=True, width="stretch")
+        with st.expander("All baseline columns"):
+            st.dataframe(bundle["baselines"].round(3), hide_index=True, width="stretch")
 
-    with st.expander("All metric tables (CV, test, and intervals)"):
-        st.dataframe(bundle["comparison"].round(4), hide_index=True, width="stretch")
-        st.dataframe(bundle["test_metrics"].round(4), hide_index=True, width="stretch")
-        st.dataframe(bundle["intervals"].round(4), hide_index=True, width="stretch")
-
-    st.download_button(
-        "Download confidence intervals",
-        bundle["intervals"].to_csv(index=False),
-        "confidence_intervals.csv",
-        "text/csv",
-    )
+    st.download_button("Download confidence intervals", bundle["intervals"].to_csv(index=False),
+                       "confidence_intervals.csv", "text/csv")
 
 
 def methodology(bundle):
-    page_header(
-        "How the study was run",
-        "Verified dataset contract, modelling pipeline (Figure 1), leakage safeguards, and limitations.",
-        eyebrow="Methodology · Section 3",
-    )
+    page_header("How the study was run", "The data, the modelling steps, the safeguards and the limits.",
+                "Paper section 3")
     paper_banner(TITLE, PAPER_AUTHORS, PAPER_AFFILIATION)
     meta = bundle["metadata"]
     metric_strip([
         ("Records", str(meta["rows"]), "UCI Portuguese course"),
-        ("Passed", str(meta["pass_count"]), "G3 ≥ 10 (84.6%)"),
-        ("Failed", str(meta["fail_count"]), "G3 < 10 (15.4%)"),
-        ("Split", "80 / 20", "Stratified, seed 42"),
+        ("Passed", str(meta["pass_count"]), f"G3 ≥ {meta['pass_mark']} ({meta['pass_count'] / meta['rows']:.1%})"),
+        ("Failed", str(meta["fail_count"]), f"G3 < {meta['pass_mark']} ({meta['fail_count'] / meta['rows']:.1%})"),
+        ("Split", split_label(bundle), "Stratified, seed 42"),
     ])
-    section_header("Modelling pipeline (Paper Figure 1)")
-    st.graphviz_chart(
-        r'''digraph {
-          rankdir=LR;
-          bgcolor="transparent";
-          node [shape=box, style="rounded,filled", fillcolor="#FFFFFF", color="#3447D4", fontname="Helvetica", fontsize=11, penwidth=1.4];
-          edge [color="#566079", arrowsize=0.8];
-          a [label="1. Inputs\nabsences, studytime,\nG1, G2"];
-          b [label="2. Fixed intervals\n4 bins per factor"];
-          c [label="3. Categorical NB\nP(bin | Pass), P(bin | Fail)\nLaplace smoothing"];
-          d [label="4. Bayes posterior\nJ(Pass) / [J(Pass)+J(Fail)]"];
-          e [label="5. Sigmoid calibration\n5 inner folds;\nselected by CV Brier"];
-          a -> b -> c -> d -> e;
-        }''',
-        use_container_width=True,
-    )
-    section_header("Source and target definition")
-    st.write(meta["source"])
-    callout("Target definition", meta["target_definition"], "pass")
-    callout("Dataset boundary", LIMITATION, "amber")
-
-    section_header("Experimental protocol safeguards", "Three safeguards limit optimistic bias in small tabular studies (Section 3.5).")
-    st.markdown("""
+    t_pipe, t_data, t_safe, t_limit = st.tabs(["Pipeline", "Data and target", "Safeguards", "Limitations"])
+    with t_pipe:
+        section_header("From inputs to probability", "Paper Figure 1.")
+        flow([("Inputs", "Absences, study time, G1, G2"), ("Fixed intervals", "4 bins per factor"),
+              ("Categorical Naive Bayes", "P(bin | Pass) and P(bin | Fail), Laplace smoothing"),
+              ("Bayes posterior", "J(Pass) / [J(Pass) + J(Fail)]"),
+              ("Sigmoid calibration", "5 inner folds, selected by CV Brier score")])
+    with t_data:
+        section_header("Source and target definition")
+        st.write(meta["source"])
+        callout("Target definition", meta["target_definition"], "pass")
+        callout("Dataset boundary", LIMITATION, "muted")
+    with t_safe:
+        section_header("Experimental protocol safeguards",
+                       "Three safeguards limit optimistic bias in small tabular studies (section 3.5).")
+        st.markdown("""
 1. **In-fold fitting:** Every data-dependent step (imputer, calibration map, and variant selection) is fitted strictly inside the training folds.
 2. **Predeclared selection rule:** Raw and sigmoid-calibrated Naive Bayes are compared by cross-validated Brier score (log loss tie-breaker) before test labels are consulted.
 3. **No post-test refitting:** The saved artifact is trained on the 80% training portion alone so the reported test scores describe the deployed model.
 """)
-    section_header("Limitations & responsible use")
-    st.write(
-        "The dataset is small, historical, and drawn from two Portuguese secondary schools. "
-        "It uses G1 and G2 period grades, so it gives a late-course retrospective estimate rather than a validated early-warning system. "
-        "Absence timing relative to G2 is undocumented. Gender is excluded as a predictor, but proxy effects cannot be ruled out without a fairness audit. "
-        "Results cannot be transferred to other institutions, including those in Pakistan, without local validation."
-    )
+    with t_limit:
+        section_header("Limitations and responsible use")
+        st.write(
+            "The dataset is small, historical, and drawn from two Portuguese secondary schools. "
+            "It uses G1 and G2 period grades, so it gives a late-course retrospective estimate rather than a validated early-warning system. "
+            "Absence timing relative to G2 is undocumented. Gender is excluded as a predictor, but proxy effects cannot be ruled out without a fairness audit. "
+            "Results cannot be transferred to other institutions, including those in Pakistan, without local validation."
+        )
     st.markdown(
         "[UCI dataset and license](https://doi.org/10.24432/C5TG7T) · "
         "[Naive Bayes reference](https://scikit-learn.org/stable/modules/naive_bayes.html) · "
         "[Probability calibration](https://scikit-learn.org/stable/modules/calibration.html)"
     )
+
+
+def split_label(bundle):
+    train, test = len(bundle["train_indices"]), len(bundle["test_indices"])
+    return f"{train / (train + test):.0%} / {test / (train + test):.0%}"
 
 
 def rule_finding(bundle):
@@ -468,54 +450,57 @@ def research(bundle):
     page_header(
         "Evidence for the research paper",
         "Complete alignment between the four research questions (RQ1–RQ4), empirical findings, citations, and downloadable aggregate artifacts.",
-        eyebrow="Paper Evidence & Exports",
+        "Paper evidence and exports",
     )
     paper_banner(TITLE, PAPER_AUTHORS, PAPER_AFFILIATION)
-    section_header("Research questions (RQ1–RQ4)")
-    rq_cards(PAPER_RQS)
+    callout("Retrospective evidence",
+            "This demonstration uses the second-period grade G2 and undocumented absence timing. "
+            "Prospective early-warning accuracy is not established.", "fail")
+    t_rq, t_res, t_var, t_down, t_ref = st.tabs(
+        ["Research questions", "Key results", "Variables", "Downloads", "References"])
+    with t_rq:
+        section_header("Research questions (RQ1–RQ4)")
+        rq_cards(PAPER_RQS)
 
-    section_header("Held-out summary table (Paper Table 5)")
-    st.dataframe(bundle["intervals"].round(4), hide_index=True, width="stretch")
-
-    section_header("What is actually measured?", "Proposal factors mapped transparently to the available UCI variables.")
-    st.dataframe(
-        pd.DataFrame({
-            "Proposal factor": ["Attendance", "Study hours", "Previous marks", "Assignment performance"],
-            "Available research measurement": [
-                "Number of absences; no attendance percentage",
-                "Ordered weekly study-time bands; no exact hours",
-                "G1 and G2, each on a 0–20 scale",
-                "Not recorded in the UCI dataset",
-            ],
-        }),
-        hide_index=True,
-        width="stretch",
-    )
-
-    section_header("Association effect sizes (RQ1)")
-    plot(charts.dual_effect_sizes(bundle["statistics"]["associations"]))
-
-    callout(
-        "Retrospective evidence",
-        "This demonstration uses the second-period grade G2 and undocumented absence timing. Prospective early-warning accuracy is not established.",
-        "fail",
-    )
-
-    section_header("Download evidence for your paper")
-    st.write(
-        "Export aggregate model comparisons, fold results, descriptive statistics, correlations, conditional pass rates, "
-        "confidence intervals, and method metadata. Use each chart’s hover toolbar to save high-resolution PNG figures."
-    )
-    st.download_button(
-        "Download research evidence (ZIP)",
-        evidence_archive(bundle),
-        "research_evidence.zip",
-        "application/zip",
-        key="evidence_zip",
-    )
-    st.caption("Contains aggregate results only — no individual student rows.")
-
-    with st.expander("Paper references ([1]–[15])"):
+    with t_res:
+        section_header("Held-out results", "Paper Table 5.")
+        table = bundle["intervals"].round(4).copy()
+        table["metric"] = table["metric"].str.replace("_", " ").str.capitalize()
+        table.columns = [c.replace("_", " ").capitalize() for c in table.columns]
+        st.dataframe(table, hide_index=True, width="stretch")
+        section_header("Association effect sizes (RQ1)")
+        plot(charts.dual_effect_sizes(bundle["statistics"]["associations"]))
+    with t_var:
+        section_header("What is actually measured?", "Proposal factors mapped transparently to the available UCI variables.")
+        st.dataframe(
+            pd.DataFrame({
+                "Proposal factor": ["Attendance", "Study hours", "Previous marks", "Assignment performance"],
+                "Available research measurement": [
+                    "Number of absences; no attendance percentage",
+                    "Ordered weekly study-time bands; no exact hours",
+                    "G1 and G2, each on a 0–20 scale",
+                    "Not recorded in the UCI dataset",
+                ],
+            }),
+            hide_index=True,
+            width="stretch",
+        )
+    with t_down:
+        section_header("Download evidence for your paper")
+        st.write(
+            "Export aggregate model comparisons, fold results, descriptive statistics, correlations, conditional pass rates, "
+            "confidence intervals, and method metadata. Use each chart’s hover toolbar to save high-resolution PNG figures."
+        )
+        st.download_button(
+            "Download research evidence (ZIP)",
+            evidence_archive(bundle),
+            "research_evidence.zip",
+            "application/zip",
+            key="evidence_zip",
+        )
+        st.caption("Contains aggregate results only — no individual student rows.")
+    with t_ref:
+        section_header("Paper references ([1]–[15])")
         for num, cite in PAPER_REFERENCES:
             st.markdown(f"**{num}** {cite}")
 
@@ -540,11 +525,15 @@ def main():
     except (FileNotFoundError, ValueError) as exc:
         st.error(str(exc))
         st.stop()
+    except Exception:
+        st.error("The saved model could not be read. Restore models/model_bundle.joblib from the repository.")
+        st.stop()
     result = bundle["test_metrics"].iloc[0]
     sidebar_model_card(
         DATASET_NAME,
         bundle["metadata"]["rows"],
         result["accuracy"],
+        split_label(bundle),
     )
     st.sidebar.caption(f"{bundle['model_name']} · Pass mark 10/20")
     {

@@ -1,68 +1,21 @@
-# StudPerf UI/UX Audit and Redesign Report
+# StudPerf UI/UX audit
 
-## Existing architecture audit
+## Architecture
+`streamlit_app.py` holds the six pages. `src/ui.py` holds the theme and components, and `src/charts.py` the Plotly charts.
+The saved model in `models/` is loaded without retraining. Data, modelling, evaluation and reporting code are in `src/`.
 
-StudPerf is a Python 3.12 Streamlit application. The root `streamlit_app.py` is the deployment entry point and runs the dashboard directly. It calls focused modules in `src/`:
+## Approved design system
+- Layout: white workspace, black sidebar, open sections divided by thin rules.
+- Colour: black #000000, charcoal #262626, grey #5C5C5C, light grey #E0E0E0, white #FFFFFF, muted red #9E3B3B.
+- Muted red marks fail or risk in charts, and the selected control in the interface. Pass is charcoal.
+- Pass and fail are also told apart by words, hatching, marker shape or line style.
+- Type: Source Serif 4 for headings and IBM Plex Sans for reading text on the main pages. Charts use Arial so labels are measured correctly.
+- Navigation: six pages (Predict, Understand the probability, Explore the data, Check model quality, Read the method, Research evidence).
 
-- `data.py` validates the single official UCI Portuguese-language research dataset.
-- `modeling.py` owns the pass probability, classification, Bayes breakdown, and what-if calculations.
-- `evaluation.py` owns split, cross-validation, calibration, selection, and test evaluation.
-- `reporting.py` produces descriptive statistics and the downloadable evidence archive.
-- `uncertainty.py` produces Wilson and bootstrap intervals.
-- `ui.py` now owns presentation tokens and reusable Probability Atlas components.
+## Page structure
+- Predict: inputs beside a large result block; the result comes first on phones.
+- Understand the probability: four steps (prior, evidence and Bayes calculation, raw probability, calibrated probability).
+- Explore the data, Check model quality, Read the method, Research evidence: a short introduction followed by tabs.
 
-The bundled model artifact is loaded from `models/`. The six plain-language workflows are Predict, Understand the probability, Explore the data, Check model quality, Read the method, and Research evidence. The dataset and model are fixed so first-time users are never asked to make a research-design decision before predicting.
-
-## Findings before redesign
-
-- The underlying research and probability workflow was complete and test-covered.
-- Default Streamlit styling created a generic dark dashboard with weak product identity.
-- Large headings and dataframes were cramped on phone widths.
-- Every metric had similar visual weight, so the current student probability did not lead the page.
-- Important dataset limitations were presented as ordinary framework alerts instead of part of the analytical reading flow.
-- Charts used unrelated default styling and deprecated container-width calls.
-- Navigation changes could retain the previous page's scroll position.
-- The nested project structure made the correct deployment entry point easy to misunderstand. The project now sits at the repository root.
-
-The Mathematics cohort selector and custom upload workflow were removed after user testing showed that multiple dataset paths obscured the primary task. The validated Portuguese model, calculations, charts, exports, and research evidence remain intact.
-
-## Implemented design system
-
-The selected direction is **Probability Atlas with color**. It uses a light cool-paper field, white analytical surfaces, graphite type, and four semantic accents:
-
-- Cobalt: prediction, active state, and primary interaction.
-- Teal: evidence and calibrated model context.
-- Amber: thresholds, uncertainty, and limitations.
-- Red: material research risk only.
-
-Manrope carries page titles and large numerical output; Source Sans 3 carries controls and research text. Sections remain open and ruled rather than becoming a grid of interchangeable cards. The signature probability reading combines the main pass probability, classification, meter, fail probability, threshold, model, and target in one unit.
-
-The complete reusable rules and tokens are documented in `DESIGN.md` and `.impeccable/design.json`.
-
-## Functional verification
-
-- 25 automated tests pass.
-- The single Portuguese-language model loads without retraining.
-- Prediction, threshold classification, what-if analysis, Bayes breakdown, descriptive statistics, correlations, conditional rates, model evaluation, uncertainty, and evidence export remain covered.
-- Legacy bundle upgrades and cloud cache refresh behavior remain covered.
-- The design detector returned no findings for the changed interface.
-
-## Visual QA
-
-Desktop was reviewed at 1440×900 and mobile at 390×844. The phone layout preserves every workflow through vertical stacking; the navigation moves into Streamlit's accessible drawer; context facts wrap; the probability ribbon becomes a two-column grid; charts remain responsive; and wide research tables scroll within the viewport. Typography, borders, semantic callouts, focus visibility, and reduced-motion behavior were checked in the implemented CSS.
-
-The browser screenshot runner was intermittent with Streamlit's websocket startup, so valid captures were reviewed alongside Streamlit component tests and direct local runs. No source-level overflow or deprecated sizing calls remain.
-
-## Deployment
-
-Streamlit remains the justified platform: the application is a research tool with native Python model execution, tables, and Plotly analytics, and the approved design quality is achievable without separating the frontend and backend. A Next.js/FastAPI migration would add deployment and state complexity without improving the present research workflow enough to justify it.
-
-Streamlit Community Cloud configuration:
-
-- Repository: `Mirza-9037/stud-perf`
-- Branch: `main`
-- Main file: `streamlit_app.py`
-- Python: 3.12
-- Secrets: none
-
-Pushing to `main` updates the deployment once Streamlit is connected to this repository. If the service does not refresh automatically, use **Reboot app** from the Streamlit workspace; no configuration change is required.
+## Verification
+Actual results are recorded in `reports/verification.json`.

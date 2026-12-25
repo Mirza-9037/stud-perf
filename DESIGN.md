@@ -1,7 +1,9 @@
 # StudPerf design notes
 
-- Colors: ink #17203D, ground #F3F4F9, accent #3447D4, pass #0B7A70, fail #C2461B.
-- Type: Schibsted Grotesk for headings and numbers, Source Sans 3 for body.
-- Layout: dark sidebar, left-aligned pages, one large probability reading on Predict.
-- Pass and fail are always labelled in words or marker shape, not by color alone.
+- Layout: white workspace, black sidebar, open sections divided by thin rules.
+- Colour: black #000000, charcoal #262626, grey #5C5C5C, light grey #E0E0E0, white #FFFFFF, muted red #9E3B3B.
+- Muted red marks fail or risk in charts, and the selected control in the interface. Pass is charcoal.
+- Pass and fail are also told apart by words, hatching, marker shape or line style.
+- Type: Source Serif 4 for headings and IBM Plex Sans for reading text on the main pages. Charts use Arial so labels are measured correctly.
+- Navigation: six pages (Predict, Understand the probability, Explore the data, Check model quality, Read the method, Research evidence).
 - Theme lives in `src/ui.py`; every chart lives in `src/charts.py`.
