@@ -23,7 +23,7 @@ PAPER_RQS = [
     ("RQ1", "Factor associations", "How observed factors relate to passing (training-set tests & Table 3).", "Explore the data"),
     ("RQ2", "Calibration benefit", "Whether sigmoid calibration improves probability quality on CV folds (Table 4).", "Check model quality"),
     ("RQ3", "Input sensitivity", "How predicted probability responds when a single input changes (what-if).", "Predict"),
-    ("RQ4", "Held-out uncertainty", "How much uncertainty remains on 130 test records (Wilson & bootstrap, Table 5).", "Check model quality"),
+    ("RQ4", "Held-out uncertainty", "How much uncertainty remains on the held-out test records (Wilson & bootstrap, Table 5).", "Check model quality"),
 ]
 PAPER_REFERENCES = [
     ("[1]", "R. S. J. d. Baker and K. Yacef, 'The state of educational data mining in 2009: A review and future visions,' J. Educational Data Mining, 1(1), 3–17, 2009."),

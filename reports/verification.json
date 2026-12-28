@@ -1,8 +1,22 @@
 {
-  "checked_at_utc": "2026-12-23T10:44:38.726305+00:00",
-  "tests": "16 passed",
-  "python": "3.12",
+  "checked_at_utc": "2026-12-25T12:46:00+00:00",
+  "clock": "sandbox system clock",
+  "python": "3.12.3",
+  "versions": {
+    "streamlit": "1.50.0",
+    "scikit-learn": "1.7.2",
+    "numpy": "2.5.3",
+    "pandas": "2.3.3",
+    "plotly": "6.9.0",
+    "pytest": "9.1.1"
+  },
+  "tests": "19 passed",
+  "retrained": false,
   "dataset": "Official UCI Portuguese-language course, 649 records",
+  "predictions_compared": "165816 input combinations, raw and calibrated, identical before and after (rounded to 12 decimals)",
+  "browser": "Six pages at 1366, 768 and 390 px: no exceptions, sideways page scrolling or clipped text",
+  "browser_fonts": "Served from local copies of the same families; Google Fonts was not reachable",
   "server_smoke": "health ok, see server_smoke.json",
-  "live_cloud": "not checked for this version"
+  "live_cloud": "not checked for this version",
+  "windows": "not checked"
 }

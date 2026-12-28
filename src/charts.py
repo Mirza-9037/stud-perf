@@ -23,8 +23,13 @@ SHORT_COMPACT = {
     "G1": "G1 grade",
     "G2": "G2 grade",
 }
-PASS, FAIL, ACCENT, MUTED = COLORS["pass"], COLORS["fail"], COLORS["accent"], COLORS["muted"]
-DIVERGING = [[0, FAIL], [0.5, "#F4F5F9"], [1, PASS]]
+PASS, FAIL, MUTED = COLORS["pass"], COLORS["fail"], COLORS["muted"]
+ACCENT, SECOND = COLORS["ink"], "#A3A3A3"
+DIVERGING = [[0, FAIL], [0.5, "#F5F5F5"], [1, PASS]]
+# Hatching marks "fail" so the distinction never rests on colour alone.
+HATCH = {"shape": "/", "fgcolor": "#FFFFFF", "size": 7, "solidity": 0.25}
+# Predict page palette: muted red marks fail, charcoal marks pass.
+RED, CHARCOAL, GREY = "#9E3B3B", "#262626", "#6B6B6B"
 
 
 def _finish(fig, height: int = 340, legend: bool = True):
@@ -37,56 +42,37 @@ def dot_grid(probability: float):
     """One hundred dots: the estimate read as a frequency."""
     passing = int(round(probability * 100))
     fig = go.Figure()
-    for name, ids, color in [("Pass", range(passing), PASS), ("Fail", range(passing, 100), FAIL)]:
-        fig.add_scatter(
-            x=[i % 20 for i in ids],
-            y=[i // 20 for i in ids],
-            mode="markers",
-            name=f"{name} ({len(list(ids))})",
-            marker={
-                "size": 11,
-                "color": color,
-                "symbol": "circle" if name == "Pass" else "circle-open",
-                "line": {"width": 2, "color": color},
-            },
-            hoverinfo="name",
-        )
-    _finish(fig, 185)
+    for name, ids, color, symbol in [("Pass", range(passing), CHARCOAL, "circle"),
+                                     ("Fail", range(passing, 100), RED, "circle-open")]:
+        fig.add_scatter(x=[i % 20 for i in ids], y=[i // 20 for i in ids], mode="markers",
+                        name=f"{name} ({len(ids)})", hoverinfo="name",
+                        marker={"size": 9, "color": color, "symbol": symbol, "line": {"width": 2, "color": color}})
+    _finish(fig, 210)
     fig.update_xaxes(visible=False, range=[-0.6, 19.6])
     fig.update_yaxes(visible=False, range=[4.6, -0.6])
-    fig.update_layout(margin={"l": 6, "r": 6, "t": 34, "b": 4})
+    fig.update_layout(margin={"l": 4, "r": 4, "t": 36, "b": 4})
     return fig
 
 
-def evidence_bars(details: dict):
+def evidence_bars(details: dict, positive: str = PASS, negative: str = FAIL):
     """Log-odds contribution of the prior and each input (raw Bayes)."""
     priors, terms = details["priors"], details["terms"]
     values = [np.log(priors[1] / priors[0])]
     values += list(np.log(terms["P(interval | Pass)"] / terms["P(interval | Fail)"]))
     names = ["Starting odds"] + [f"{SHORT_COMPACT[f]}<br>{i}" for f, i in zip(FEATURES, terms["Interval"])]
-    fig = go.Figure(
-        go.Bar(
-            x=values,
-            y=names,
-            orientation="h",
-            marker_color=[PASS if v >= 0 else FAIL for v in values],
-            text=[f"{v:+.2f}" for v in values],
-            textposition="outside",
-            cliponaxis=False,
-            hovertemplate="%{y}: %{x:+.3f} log-odds<extra></extra>",
-        )
-    )
-    _finish(fig, 330, False)
-    fig.update_layout(margin={"l": 140, "r": 48})
-    reach = max(max(abs(v) for v in values), 0.5) * 1.32
-    fig.update_xaxes(
-        range=[-reach, reach],
-        title="← toward fail      log-odds contribution      toward pass →",
-        zeroline=True,
-        zerolinecolor=MUTED,
-        zerolinewidth=1.5,
-    )
-    fig.update_yaxes(autorange="reversed")
+    fig = go.Figure(go.Bar(
+        x=values, y=names, orientation="h",
+        marker={"color": [positive if v >= 0 else negative for v in values],
+                "pattern": {**HATCH, "shape": ["" if v >= 0 else "/" for v in values]}},
+        text=[f"{v:+.2f}" for v in values], textposition="outside", cliponaxis=False,
+        hovertemplate="%{y}: %{x:+.3f} log-odds<extra></extra>",
+    ))
+    _finish(fig, 320, False)
+    fig.update_layout(margin={"l": 8, "r": 16, "t": 40, "b": 8})
+    reach = max(max(abs(v) for v in values), 0.5) * 1.55
+    fig.update_xaxes(range=[-reach, reach], title="Log-odds (fail ← 0 → pass)",
+                     zeroline=True, zerolinecolor=MUTED, zerolinewidth=1.5, fixedrange=True)
+    fig.update_yaxes(autorange="reversed", fixedrange=True, ticksuffix="  ")
     return fig
 
 
@@ -94,7 +80,7 @@ def probability_stages(prior: float, raw_posterior: float, calibrated: float):
     """Visual bridge from training prior → raw Bayes posterior → calibrated estimate."""
     stages = ["Training prior<br>P(Pass)", "Raw Bayes<br>after 4 inputs", "Calibrated<br>final estimate"]
     vals = [prior, raw_posterior, calibrated]
-    colors = ["#8F98B2", COLORS["ink"], ACCENT]
+    colors = ["#BDBDBD", COLORS["ink"], ACCENT]
     fig = go.Figure(
         go.Bar(
             x=stages,
@@ -122,30 +108,21 @@ def probability_stages(prior: float, raw_posterior: float, calibrated: float):
 
 
 def sensitivity(model, row: pd.DataFrame, feature: str, threshold: float):
+    """Legend-free: the page captions the dot and the dashed line."""
     curve = what_if(model, row, feature)
-    fig = go.Figure(
-        go.Scatter(
-            x=curve.iloc[:, 0],
-            y=curve.iloc[:, 1],
-            mode="lines",
-            line={"shape": "hv", "width": 3, "color": ACCENT},
-            fill="tozeroy",
-            fillcolor="rgba(52,71,212,0.06)",
-            name="Pass probability",
-            hovertemplate=f"{SHORT_COMPACT[feature]}: %{{x}}<br>P(Pass): %{{y:.1%}}<extra></extra>",
-        )
-    )
-    fig.add_scatter(
-        x=[row[feature].iloc[0]],
-        y=[pass_probability(model, row)[0]],
-        mode="markers",
-        name="This student",
-        marker={"size": 13, "color": COLORS["ink"], "line": {"width": 2, "color": "white"}},
-    )
-    fig.add_hline(y=threshold, line_dash="dash", line_color=MUTED, annotation_text=f"Threshold {threshold:.0%}")
-    _finish(fig)
-    fig.update_yaxes(range=[-0.03, 1.05], tickformat=".0%", title="Predicted P(Pass)")
-    fig.update_xaxes(title=SHORT[feature])
+    fig = go.Figure(go.Scatter(
+        x=curve.iloc[:, 0], y=curve.iloc[:, 1], mode="lines",
+        line={"shape": "hv", "width": 3, "color": CHARCOAL},
+        hovertemplate=f"{SHORT_COMPACT[feature]}: %{{x}}<br>P(Pass): %{{y:.1%}}<extra></extra>",
+    ))
+    fig.add_scatter(x=[row[feature].iloc[0]], y=[pass_probability(model, row)[0]], mode="markers",
+                    marker={"size": 13, "color": "white", "line": {"width": 3, "color": "black"}},
+                    hovertemplate="This student: %{y:.1%}<extra></extra>")
+    fig.add_hline(y=threshold, line_dash="dash", line_color=GREY)
+    _finish(fig, 320, False)
+    fig.update_layout(margin={"l": 8, "r": 12, "t": 40, "b": 8})
+    fig.update_yaxes(range=[-0.03, 1.06], tickformat=".0%", fixedrange=True)
+    fig.update_xaxes(title=SHORT_COMPACT[feature], fixedrange=True)
     if feature == "studytime":
         fig.update_xaxes(tickmode="array", tickvals=list(STUDY_BANDS), ticktext=["<2h", "2–5h", "5–10h", ">10h"])
     return fig
@@ -158,28 +135,18 @@ def grade_surface(model, row: pd.DataFrame):
     for f in ["absences", "studytime"]:
         grid[f] = row[f].iloc[0]
     z = pass_probability(model, grid).reshape(21, 21).T
-    fig = go.Figure(
-        go.Heatmap(
-            x=g,
-            y=g,
-            z=z,
-            zmin=0,
-            zmax=1,
-            colorscale=DIVERGING,
-            colorbar={"tickformat": ".0%", "title": "P(Pass)"},
-            hovertemplate="G1 %{x}, G2 %{y}: %{z:.1%}<extra></extra>",
-        )
-    )
-    fig.add_scatter(
-        x=[row.G1.iloc[0]],
-        y=[row.G2.iloc[0]],
-        mode="markers",
-        name="This student",
-        marker={"size": 14, "color": "white", "line": {"width": 3, "color": COLORS["ink"]}},
-    )
-    _finish(fig, 420, False)
-    fig.update_xaxes(title="First-period grade (G1)")
-    fig.update_yaxes(title="Second-period grade (G2)")
+    fig = go.Figure(go.Heatmap(
+        x=g, y=g, z=z, zmin=0, zmax=1, colorscale=[[0, RED], [0.5, "#EDEDED"], [1, CHARCOAL]],
+        colorbar={"tickformat": ".0%", "orientation": "h", "y": 1.02, "yanchor": "bottom", "thickness": 10},
+        hovertemplate="G1 %{x}, G2 %{y}: %{z:.1%}<extra></extra>",
+    ))
+    fig.add_scatter(x=[row.G1.iloc[0]], y=[row.G2.iloc[0]], mode="markers",
+                    marker={"size": 14, "color": "white", "line": {"width": 3, "color": "black"}},
+                    hovertemplate="This student<extra></extra>")
+    _finish(fig, 440, False)
+    fig.update_layout(margin={"l": 8, "r": 8, "t": 70, "b": 8})
+    fig.update_xaxes(title="First-period grade (G1)", fixedrange=True)
+    fig.update_yaxes(title="Second-period grade (G2)", fixedrange=True)
     return fig
 
 
@@ -188,7 +155,7 @@ def outcome_counts(conditional: pd.DataFrame, feature: str):
     fig = go.Figure([
         go.Bar(x=part.interval, y=part.passes, name="Passed", marker_color=PASS,
                hovertemplate="%{x}<br>Passed: %{y}<extra></extra>"),
-        go.Bar(x=part.interval, y=part.students - part.passes, name="Failed", marker_color=FAIL,
+        go.Bar(x=part.interval, y=part.students - part.passes, name="Failed", marker={"color": FAIL, "pattern": HATCH},
                hovertemplate="%{x}<br>Failed: %{y}<extra></extra>"),
     ])
     _finish(fig)
@@ -197,71 +164,35 @@ def outcome_counts(conditional: pd.DataFrame, feature: str):
     return fig
 
 
+def _rate_trace(part: pd.DataFrame, color: str):
+    """Pass rate with Wilson interval; group sizes sit under the axis so nothing collides."""
+    rate = part.observed_pass_rate
+    return go.Scatter(
+        x=[f"{i}<br>n={n}" for i, n in zip(part.interval, part.students)], y=rate, mode="markers",
+        marker={"size": 11, "color": color}, showlegend=False,
+        error_y={"type": "data", "symmetric": False, "array": (part.upper_95 - rate).clip(lower=0),
+                 "arrayminus": (rate - part.lower_95).clip(lower=0), "color": MUTED, "thickness": 2},
+        hovertemplate="%{x}<br>Pass rate: %{y:.1%}<extra></extra>",
+    )
+
+
 def pass_rates(conditional: pd.DataFrame, feature: str):
     part = conditional[(conditional.feature == feature) & (conditional.students > 0)]
-    rate = part.observed_pass_rate
-    fig = go.Figure(
-        go.Scatter(
-            x=part.interval,
-            y=rate,
-            mode="markers+text",
-            marker={"size": 12, "color": ACCENT, "line": {"width": 1.5, "color": "white"}},
-            text=[f"n={n}" for n in part.students],
-            textposition="middle right",
-            cliponaxis=False,
-            error_y={
-                "type": "data",
-                "symmetric": False,
-                "array": (part.upper_95 - rate).clip(lower=0),
-                "arrayminus": (rate - part.lower_95).clip(lower=0),
-                "color": MUTED,
-                "thickness": 2,
-            },
-            hovertemplate="%{x}<br>Pass rate: %{y:.1%}<extra></extra>",
-        )
-    )
+    fig = go.Figure(_rate_trace(part, ACCENT))
     _finish(fig, legend=False)
     fig.update_yaxes(range=[-0.04, 1.08], tickformat=".0%", title="Observed pass rate")
-    fig.update_layout(margin={"r": 60})
     return fig
 
 
 def paper_figure2(conditional: pd.DataFrame):
-    """Side-by-side recreation of Paper Figure 2: Absences and G2 with 95% Wilson intervals."""
-    fig = make_subplots(
-        rows=1,
-        cols=2,
-        shared_yaxes=True,
-        subplot_titles=("(a) Absences", "(b) Second-period grade G2"),
-        horizontal_spacing=0.08,
-    )
-    for col, feature in enumerate(["absences", "G2"], start=1):
+    """Paper Figure 2: Absences and G2 with 95% Wilson intervals (stacked to stay readable)."""
+    fig = make_subplots(rows=2, cols=1, subplot_titles=("(a) Absences", "(b) Second-period grade G2"),
+                        vertical_spacing=0.22)
+    for row, feature in enumerate(["absences", "G2"], start=1):
         part = conditional[(conditional.feature == feature) & (conditional.students > 0)]
-        rate = part.observed_pass_rate
-        fig.add_scatter(
-            x=part.interval,
-            y=rate,
-            mode="markers+text",
-            marker={"size": 11, "color": COLORS["ink"] if col == 1 else ACCENT},
-            text=[f"n={n}" for n in part.students],
-            textposition="bottom center",
-            cliponaxis=False,
-            error_y={
-                "type": "data",
-                "symmetric": False,
-                "array": (part.upper_95 - rate).clip(lower=0),
-                "arrayminus": (rate - part.lower_95).clip(lower=0),
-                "color": MUTED,
-                "thickness": 2,
-            },
-            showlegend=False,
-            hovertemplate="%{x}<br>Pass rate: %{y:.1%}<extra></extra>",
-            row=1,
-            col=col,
-        )
-    _finish(fig, height=340, legend=False)
-    fig.update_yaxes(range=[-0.08, 1.08], tickformat=".0%", title="Observed P(Pass | interval)", row=1, col=1)
-    fig.update_yaxes(range=[-0.08, 1.08], row=1, col=2)
+        fig.add_trace(_rate_trace(part, COLORS["ink"] if row == 1 else ACCENT), row=row, col=1)
+    _finish(fig, height=540, legend=False)
+    fig.update_yaxes(range=[-0.08, 1.08], tickformat=".0%", title="Pass rate")
     return fig
 
 
@@ -272,15 +203,15 @@ def effect_sizes(associations: pd.DataFrame):
             x=data.cramers_v,
             y=[SHORT_COMPACT[f] for f in data.feature],
             orientation="h",
-            marker_color=[ACCENT if p < 0.0125 else "#B9BFCE" for p in data.p_permutation],
+            marker_color=[ACCENT if p < 0.0125 else "#BDBDBD" for p in data.p_permutation],
             text=[f"{v:.3f}" for v in data.cramers_v],
             textposition="outside",
             cliponaxis=False,
         )
     )
     _finish(fig, 260, False)
-    fig.update_layout(margin={"l": 120, "r": 48})
-    fig.update_xaxes(range=[0, 0.85], title="Cramér’s V (grey: p ≥ 0.0125 Bonferroni level)")
+    fig.update_layout(margin={"l": 8, "r": 48})
+    fig.update_xaxes(range=[0, 0.85], title="Cramér’s V (grey: p ≥ 0.0125)")
     return fig
 
 
@@ -293,7 +224,7 @@ def dual_effect_sizes(associations: pd.DataFrame):
             y=labels,
             x=data.cramers_v,
             orientation="h",
-            name="Cramér’s V (binned χ²)",
+            name="Cramér’s V",
             marker_color=ACCENT,
             text=[f"{v:.3f}" for v in data.cramers_v],
             textposition="outside",
@@ -303,16 +234,16 @@ def dual_effect_sizes(associations: pd.DataFrame):
             y=labels,
             x=data.rank_biserial.abs(),
             orientation="h",
-            name="|Rank-biserial r_rb| (Mann–Whitney)",
-            marker_color=PASS,
+            name="Rank-biserial",
+            marker_color=SECOND,
             text=[f"{v:+.3f}" for v in data.rank_biserial],
             textposition="outside",
             cliponaxis=False,
         ),
     ])
     _finish(fig, 320, True)
-    fig.update_layout(barmode="group", margin={"l": 120, "r": 64})
-    fig.update_xaxes(range=[0, 1.08], title="Effect size magnitude (0 = none, 1 = complete separation)")
+    fig.update_layout(barmode="group", margin={"l": 8, "r": 64})
+    fig.update_xaxes(range=[0, 1.08], title="Effect size (0 to 1)")
     return fig
 
 
@@ -326,12 +257,13 @@ def correlation(matrix: pd.DataFrame):
             zmin=-1,
             zmax=1,
             colorscale=DIVERGING,
-            texttemplate="%{z:.3f}",
+            texttemplate="%{z:.2f}",
             hovertemplate="%{y} × %{x}: %{z:.3f}<extra></extra>",
         )
     )
-    _finish(fig, 390, False)
+    _finish(fig, 420, False)
     fig.update_yaxes(autorange="reversed")
+    fig.update_xaxes(tickangle=-90)
     return fig
 
 
@@ -372,7 +304,7 @@ def feature_distribution(frame: pd.DataFrame, y: pd.Series, feature: str):
         fig.add_histogram(
             x=series,
             name=f"{name} (n={len(series)})",
-            marker_color=color,
+            marker={"color": color, "pattern": HATCH if val == 0 else {}},
             opacity=0.68,
             nbinsx=21 if feature in ("G1", "G2") else (4 if feature == "studytime" else 16),
             hovertemplate=f"{name}<br>{SHORT_COMPACT[feature]}: %{{x}}<br>Count: %{{y}}<extra></extra>",
@@ -388,16 +320,13 @@ def feature_distribution(frame: pd.DataFrame, y: pd.Series, feature: str):
 
 def cv_folds(folds: pd.DataFrame):
     fig = go.Figure()
-    for name, color in [("Naive Bayes", "#9AA2B8"), ("Calibrated Naive Bayes", ACCENT)]:
+    for name, color in [("Naive Bayes", "#BDBDBD"), ("Calibrated Naive Bayes", ACCENT)]:
         part = folds[folds.model == name]
         fig.add_bar(
             x=[f"Fold {i}" for i in part.fold],
             y=part.brier_score,
             name=name.replace("Naive Bayes", "NB"),
             marker_color=color,
-            text=[f"{v:.3f}" for v in part.brier_score],
-            textposition="outside",
-            cliponaxis=False,
         )
     _finish(fig, 330, True)
     fig.update_yaxes(title="Brier score (lower is better)")
@@ -407,16 +336,13 @@ def cv_folds(folds: pd.DataFrame):
 def cv_logloss_folds(folds: pd.DataFrame):
     """Five-fold CV log loss comparison between raw and calibrated Naive Bayes (Paper Table 4)."""
     fig = go.Figure()
-    for name, color in [("Naive Bayes", "#9AA2B8"), ("Calibrated Naive Bayes", PASS)]:
+    for name, color in [("Naive Bayes", "#BDBDBD"), ("Calibrated Naive Bayes", ACCENT)]:
         part = folds[folds.model == name]
         fig.add_bar(
             x=[f"Fold {i}" for i in part.fold],
             y=part.log_loss,
             name=name.replace("Naive Bayes", "NB"),
             marker_color=color,
-            text=[f"{v:.3f}" for v in part.log_loss],
-            textposition="outside",
-            cliponaxis=False,
         )
     _finish(fig, 330, True)
     fig.update_yaxes(title="Log loss (lower is better)")
@@ -425,33 +351,18 @@ def cv_logloss_folds(folds: pd.DataFrame):
 
 def interval_plot(intervals: pd.DataFrame):
     data = intervals[intervals.metric.isin(["accuracy", "pass_recall", "fail_recall"])]
-    names = {
-        "accuracy": "Accuracy (n=130)",
-        "pass_recall": "Pass recall (n=110)",
-        "fail_recall": "Fail recall (n=20)",
-    }
-    fig = go.Figure(
-        go.Scatter(
-            x=data.estimate,
-            y=[names[m] for m in data.metric],
-            mode="markers+text",
-            marker={"size": 13, "color": ACCENT, "line": {"width": 2, "color": "white"}},
-            text=[f"{v:.3f}" for v in data.estimate],
-            textposition="top center",
-            error_x={
-                "type": "data",
-                "symmetric": False,
-                "array": data.upper_95 - data.estimate,
-                "arrayminus": data.estimate - data.lower_95,
-                "color": MUTED,
-                "thickness": 2,
-            },
-            hovertemplate="%{y}: %{x:.3f}<extra></extra>",
-        )
-    )
+    names = {"accuracy": "Accuracy", "pass_recall": "Pass recall", "fail_recall": "Fail recall"}
+    labels = [f"{names[r.metric]}<br>{r.estimate:.1%} (n={r.n})" for r in data.itertuples()]
+    fig = go.Figure(go.Scatter(
+        x=data.estimate, y=labels, mode="markers",
+        marker={"size": 13, "color": ACCENT},
+        error_x={"type": "data", "symmetric": False, "array": data.upper_95 - data.estimate,
+                 "arrayminus": data.estimate - data.lower_95, "color": MUTED, "thickness": 2},
+        hovertemplate="%{y}<extra></extra>",
+    ))
     _finish(fig, 265, False)
-    fig.update_xaxes(range=[0.45, 1.04], tickformat=".0%", showgrid=True, title="Estimate with 95% Wilson interval")
-    fig.update_yaxes(autorange="reversed")
+    fig.update_xaxes(range=[0.45, 1.04], tickformat=".0%", showgrid=True, title="95% Wilson interval")
+    fig.update_yaxes(autorange="reversed", ticksuffix="  ")
     return fig
 
 
@@ -465,14 +376,14 @@ def reliability(y, probability, raw):
             line={"dash": "dash", "color": MUTED},
         )
     )
-    for name, p, color in [("Selected model", probability, ACCENT), ("Raw Bayes", raw, FAIL)]:
+    for name, p, color in [("Selected model", probability, ACCENT), ("Raw Bayes", raw, SECOND)]:
         actual, predicted = calibration_curve(y, p, n_bins=5, strategy="quantile")
         fig.add_scatter(
             x=predicted,
             y=actual,
             mode="lines+markers",
             name=name,
-            line={"color": color, "width": 2.5},
+            line={"color": color, "width": 2.5, "dash": "dot" if name == "Raw Bayes" else "solid"},
             marker={"size": 8},
         )
     _finish(fig)
@@ -491,7 +402,7 @@ def roc(y, probability):
             fill="tozeroy",
             name="Selected model",
             line={"color": ACCENT, "width": 3},
-            fillcolor="rgba(52,71,212,0.09)",
+            fillcolor="rgba(0,0,0,0.09)",
         )
     )
     fig.add_scatter(
@@ -517,7 +428,7 @@ def pr_curves(y, probability):
     ap_fail = average_precision_score(1 - y_arr, 1 - p_arr)
     fig = go.Figure([
         go.Scatter(x=p_rec, y=p_prec, mode="lines", name=f"Pass (AP={ap_pass:.3f})", line={"color": PASS, "width": 3}),
-        go.Scatter(x=f_rec, y=f_prec, mode="lines", name=f"Fail (AP={ap_fail:.3f})", line={"color": FAIL, "width": 3}),
+        go.Scatter(x=f_rec, y=f_prec, mode="lines", name=f"Fail (AP={ap_fail:.3f})", line={"color": FAIL, "width": 3, "dash": "dash"}),
     ])
     _finish(fig)
     fig.update_xaxes(range=[0, 1.02], title="Recall")
@@ -530,13 +441,13 @@ def probability_histogram(y, probability, raw=None):
     y_arr = np.asarray(y)
     p_arr = np.asarray(probability)
     fig = go.Figure([
-        go.Histogram(x=p_arr[y_arr == 1], name="Actual Pass (n=110)", marker_color=PASS, opacity=0.72, nbinsx=14),
-        go.Histogram(x=p_arr[y_arr == 0], name="Actual Fail (n=20)", marker_color=FAIL, opacity=0.78, nbinsx=14),
+        go.Histogram(x=p_arr[y_arr == 1], name=f"Actual pass (n={(y_arr == 1).sum()})", marker_color=PASS, opacity=0.72, nbinsx=14),
+        go.Histogram(x=p_arr[y_arr == 0], name=f"Actual fail (n={(y_arr == 0).sum()})", marker={"color": FAIL, "pattern": HATCH}, opacity=0.78, nbinsx=14),
     ])
     fig.add_vline(x=0.5, line_dash="dash", line_color=MUTED, annotation_text="0.50")
     _finish(fig, 330, True)
     fig.update_layout(barmode="overlay")
-    fig.update_xaxes(range=[0, 1.02], tickformat=".0%", title="Predicted pass probability (calibrated)")
+    fig.update_xaxes(range=[0, 1.02], tickformat=".0%", title="Predicted pass probability")
     fig.update_yaxes(title="Test students")
     return fig
 
@@ -546,10 +457,10 @@ def baseline_brier_chart(baselines: pd.DataFrame):
     if "test_brier" not in baselines.columns:
         return go.Figure()
     part = baselines.dropna(subset=["test_brier"]).sort_values("test_brier", ascending=True)
-    colors = [ACCENT if "Selected" in m else ("#9AA2B8" if "baseline" in m.lower() or "prior" in m.lower() else PASS) for m in part["model"]]
+    colors = [ACCENT if "Selected" in m else ("#BDBDBD" if "baseline" in m.lower() or "prior" in m.lower() else SECOND) for m in part["model"]]
     fig = go.Figure(
         go.Bar(
-            y=part["model"],
+            y=[m.replace(" Naive Bayes", "<br>Naive Bayes").replace(" logistic", "<br>logistic").replace("Logistic regression", "Logistic<br>regression").replace("Training pass", "Training<br>pass") for m in part["model"]],
             x=part["test_brier"],
             orientation="h",
             marker_color=colors,
@@ -559,7 +470,7 @@ def baseline_brier_chart(baselines: pd.DataFrame):
         )
     )
     _finish(fig, max(250, 56 * len(part)), False)
-    fig.update_layout(margin={"l": 200, "r": 52})
+    fig.update_layout(margin={"l": 8, "r": 52})
     fig.update_xaxes(range=[0, float(part["test_brier"].max()) * 1.25], title="Held-out Brier score (lower is better)")
     fig.update_yaxes(autorange="reversed")
     return fig
@@ -574,7 +485,7 @@ def confusion(y, probability):
             y=["Fail", "Pass"],
             texttemplate="%{z}",
             textfont={"size": 18, "color": COLORS["ink"]},
-            colorscale=[[0, "#F4F5F9"], [1, ACCENT]],
+            colorscale=[[0, "#F5F5F5"], [1, "#9A9A9A"]],
             showscale=False,
         )
     )
@@ -598,10 +509,10 @@ def threshold_tradeoff(y, probability):
         x=cuts,
         y=[int(((p < t) & (y == 1)).sum()) for t in cuts],
         name="False alarms",
-        line={"color": ACCENT, "width": 3, "shape": "hv"},
+        line={"color": ACCENT, "width": 3, "shape": "hv", "dash": "dash"},
     )
     fig.add_vline(x=0.5, line_dash="dash", line_color=MUTED, annotation_text="0.50")
     _finish(fig)
     fig.update_xaxes(title="Pass threshold", tickformat=".0%")
-    fig.update_yaxes(title="Students (of 130)")
+    fig.update_yaxes(title=f"Students (of {len(y)})")
     return fig
