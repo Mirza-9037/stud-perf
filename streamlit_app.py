@@ -103,7 +103,9 @@ def prediction(bundle):
                                                    format_func=lambda x: STUDY_BANDS[x], key=feature)
             else:
                 values[feature] = st.slider(label, *BOUNDS[feature], key=feature)
-        st.button("Load the paper’s worked example", on_click=load_paper_example, key="paper_example")
+        st.button("Load the paper’s worked example", on_click=load_paper_example, key="paper_example", width="stretch")
+    with right:
+        result_slot = st.container()
         with st.expander("Change the decision threshold"):
             threshold = st.slider("Probability needed for “Likely pass”", 0.05, 0.95, 0.50, 0.05, key="threshold")
             st.caption("This changes only the label, not the underlying probability.")
@@ -112,7 +114,7 @@ def prediction(bundle):
     st.session_state["last_pass_probability"] = p
     st.session_state["last_row"] = row
     details = bayes_breakdown(bundle["raw_model"], row)
-    with right:
+    with result_slot:
         probability_result(p, threshold, float(details["priors"][1]))
         if abs(p - threshold) <= 0.1:
             callout("Close to the threshold", "A small model difference could change the predicted label.", "fail")
