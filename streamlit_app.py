@@ -135,7 +135,21 @@ def prediction(bundle):
         feature = st.selectbox("Input to vary", FEATURES, index=3,
                                format_func=lambda f: LABELS[FEATURES.index(f)])
         plot(charts.sensitivity(bundle["model"], row, feature, threshold))
-        st.caption(f"White dot: this student. Dashed line: {threshold:.0%} threshold.")
+        st.markdown(
+            f"""
+            <div class="chart-legend" role="group" aria-label="Chart legend">
+                <span class="chart-legend__item">
+                    <span class="chart-legend__dot" aria-hidden="true"></span>
+                    This student
+                </span>
+                <span class="chart-legend__item">
+                    <span class="chart-legend__line" aria-hidden="true"></span>
+                    Threshold: {threshold:.0%}
+                </span>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
     with two:
         plot(charts.grade_surface(bundle["model"], row))
         st.caption("Colour shows the pass probability. The white dot is this student. "
