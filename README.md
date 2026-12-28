@@ -2,7 +2,7 @@
 
 Estimate a student's probability of passing or failing with categorical Naive Bayes, and see every step of the calculation.
 
-Live app: https://studperf.streamlit.app/
+Live app: https://stud-perf.streamlit.app/
 
 ## Data
 
