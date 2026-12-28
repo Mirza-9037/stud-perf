@@ -90,9 +90,10 @@ section[data-testid="stSidebar"] [role="radiogroup"] label:has(input:focus-visib
 .brand { padding-bottom: 1rem; margin-bottom: 0.8rem; border-bottom: 1px solid #333333; }
 .brand b { display: block; font-size: 1.5rem; color: #FFFFFF; }
 .brand span { display: block; font-size: 0.9rem; color: #A3A3A3; }
-.side-note { border-top: 1px solid #333333; padding-top: 1rem; margin-top: 1.2rem; font-size: 0.86rem; line-height: 1.7; }
-.side-note strong { display: block; }
-.side-note .side-metric { display: flex; justify-content: space-between; }
+.side-note { border-top: 1px solid #404040; padding-top: 1.1rem; margin-top: 0.8rem; font-size: 0.84rem; line-height: 1.5; }
+.side-note strong { display: block; margin-bottom: 0.8rem; font-size: 0.95rem; }
+.side-note .side-metric { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; padding: 0.4rem 0; border-bottom: 1px solid #292929; }
+.side-note .side-metric:last-child { border-bottom: none; }
 
 /* Page & section headers */
 .page-head {
@@ -129,6 +130,39 @@ section[data-testid="stSidebar"] [role="radiogroup"] label:has(input:focus-visib
 .section-head { margin: 2.3rem 0 0.85rem; }
 .section-head h2 { margin: 0; padding: 0; font-size: 1.32rem; font-weight: 700; }
 .section-head p { margin: 0.25rem 0 0; color: var(--muted); font-size: 0.96rem; max-width: 74ch; }
+
+/* Select controls: visible boundary, clear hover and keyboard focus */
+.stApp [data-testid="stSelectbox"] [data-baseweb="select"] > div {
+  background: #FFFFFF !important;
+  border: 1px solid #C8C8C8 !important;
+  border-radius: 4px !important;
+  min-height: 44px;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+.stApp [data-testid="stSelectbox"] [data-baseweb="select"]:hover > div {
+  border-color: #777777 !important;
+}
+.stApp [data-testid="stSelectbox"] [data-baseweb="select"]:focus-within > div {
+  border-color: #9E3B3B !important;
+  box-shadow: 0 0 0 2px rgba(158, 59, 59, 0.15);
+}
+
+/* Compact, visual chart key for the sensitivity plot */
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1.25rem;
+  margin: 0.4rem 0 1rem;
+  color: #5C5C5C;
+  font-size: 0.85rem;
+}
+.chart-legend__item { display: inline-flex; align-items: center; gap: 0.55rem; }
+.chart-legend__dot {
+  width: 11px; height: 11px; background: #FFFFFF; border: 2px solid #262626;
+  border-radius: 50%; flex-shrink: 0;
+}
+.chart-legend__line { width: 26px; border-top: 2px dashed #6B6B6B; flex-shrink: 0; }
 
 /* Input panel */
 .panel-label {
