@@ -8,3 +8,7 @@ __pycache__/
 !.impeccable/design.json
 !.impeccable/surfaces/
 !.impeccable/surfaces/*.md
+.env
+.env.*
+.DS_Store
+Thumbs.db
