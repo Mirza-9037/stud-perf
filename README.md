@@ -66,6 +66,7 @@ Test and check:
 | src/evaluation.py | Split, selection, metrics, baselines |
 | src/uncertainty.py | Wilson and bootstrap intervals |
 | src/reporting.py | Statistics, figures, report, ZIP export |
+| src/charts.py | All dashboard charts |
 | src/ui.py | Theme and components |
 | models/ | Trained bundle. Never load untrusted joblib files |
 | reports/ | Metrics, figures and research report |
@@ -76,6 +77,8 @@ Test and check:
 1. Stratified 80/20 split, seed 42 (519 train, 130 test).
 2. Four fixed intervals per input. Laplace smoothing: (count + 1) / (class count + 4).
 3. Five-fold comparison of raw and sigmoid-calibrated Naive Bayes on training data. Lowest Brier score wins.
+
+Association tests on training data: permutation chi-square with Cramér's V, and Mann-Whitney U with rank-biserial correlation (Bonferroni level 0.0125). G1-G2 dependence is checked within each class.
 4. Test set evaluation with Wilson and bootstrap intervals.
 
 ## Deploy on Streamlit Community Cloud

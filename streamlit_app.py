@@ -4,19 +4,15 @@ from __future__ import annotations
 import io
 import joblib
 import pandas as pd
-import plotly.express as px
-import plotly.graph_objects as go
 import streamlit as st
-from sklearn.calibration import calibration_curve
-from sklearn.metrics import confusion_matrix, roc_curve
+from src import charts
 from src.config import (BOUNDS, DATASET_NAME, DEFAULTS, FEATURES, LABELS, LIMITATION, MODEL_PATH,
-                        REPO_URL, STUDY_BANDS)
+                        PAPER_EXAMPLE, REPO_URL, STUDY_BANDS)
 from src.modeling import bayes_breakdown, classification, pass_probability, what_if
 from src.reporting import evidence_archive
 from src.ui import (
     PLOT_CONFIG,
     callout,
-    context_bar,
     inject_theme,
     metric_strip,
     page_header,
@@ -25,11 +21,9 @@ from src.ui import (
     section_header,
     sidebar_brand,
     sidebar_model_card,
-    style_figure,
-    workflow_strip,
 )
 
-st.set_page_config(page_title="StudPerf · Probability Atlas", page_icon="↗", layout="wide")
+st.set_page_config(page_title="StudPerf", page_icon="🎓", layout="wide")
 inject_theme()
 
 
@@ -44,7 +38,7 @@ def load_builtin():
 @st.cache_resource
 def load_model_bytes(payload: bytes):
     bundle = joblib.load(io.BytesIO(payload))
-    if bundle.get("schema_version") != 3:
+    if bundle.get("schema_version") != 4:
         raise ValueError("The saved model is out of date. Run python train.py.")
     return bundle
 
@@ -54,227 +48,184 @@ def open_probability_explanation():
     st.session_state["page"] = "Understand the probability"
 
 
+def plot(fig):
+    st.plotly_chart(fig, config=PLOT_CONFIG)
+
+
+def load_paper_example():
+    for feature, value in PAPER_EXAMPLE.items():
+        st.session_state[feature] = value
+
+
 def prediction(bundle):
-    page_header("Student pass probability",
-                "Set four study-related values and receive an immediate, explainable estimate.")
-    context_bar(("Dataset", DATASET_NAME), ("Model", bundle["model_name"]),
-                ("Target", bundle["metadata"]["target_definition"]))
-    workflow_strip()
-    left, right = st.columns([1, 1.15], gap="large")
+    page_header("Will this student pass?",
+                "Set four study-related values. You get a probability, and the evidence behind it.")
+    for feature in FEATURES:
+        # Keep the profile when the user visits another page and comes back.
+        st.session_state.setdefault(feature, int(st.session_state.get("last_row", pd.DataFrame([DEFAULTS]))[feature].iloc[0]))
+    left, right = st.columns([1, 1.2], gap="large")
     values = {}
     with left:
-        section_header("Student profile", "No name or student ID is requested.")
         for feature, label in zip(FEATURES, LABELS):
-            lo, hi = BOUNDS[feature]
             if feature == "studytime":
-                values[feature] = st.select_slider(label, options=[1, 2, 3, 4], value=DEFAULTS[feature],
+                values[feature] = st.select_slider(label, options=[1, 2, 3, 4],
                                                    format_func=lambda x: STUDY_BANDS[x], key=feature)
             else:
-                values[feature] = st.slider(label, lo, hi, DEFAULTS[feature], key=feature)
-        with st.expander("Advanced decision setting"):
-            threshold = st.slider("Probability threshold for “Likely pass”", .05, .95, .50, .05,
-                                  key="threshold")
-            st.caption("This changes only the classification label. It does not change the probability or actual pass mark.")
+                values[feature] = st.slider(label, *BOUNDS[feature], key=feature)
+        st.button("Load the paper’s worked example", on_click=load_paper_example, key="paper_example")
+        with st.expander("Change the decision threshold"):
+            threshold = st.slider("Probability needed for “Likely pass”", .05, .95, .50, .05, key="threshold")
+            st.caption("This changes only the label, not the probability.")
     row = pd.DataFrame([values])
     p = float(pass_probability(bundle["model"], row)[0])
     st.session_state["last_pass_probability"] = p
     st.session_state["last_row"] = row
     with right:
-        section_header("Probability reading", "A model estimate, never a guaranteed result.")
-        probability_result(p, threshold, bundle["model_name"], bundle["metadata"]["target_definition"])
+        probability_result(p, threshold)
+        st.caption(f"Out of 100 students with this estimate, the model expects about {round(p * 100)} to pass.")
+        plot(charts.dot_grid(p))
         if abs(p - threshold) <= .1:
-            callout("Near the decision boundary",
-                    "Small model differences could change the classification. Review the evidence before acting.",
-                    "amber")
-        st.button(
-            "Understand this result",
-            width="stretch",
-            on_click=open_probability_explanation,
-        )
-    section_header("Sensitivity map", "Change one factor while the other inputs stay fixed.")
-    feature = st.selectbox("Factor to explore", FEATURES,
-                           format_func=lambda f: LABELS[FEATURES.index(f)])
-    curve = what_if(bundle["model"], row, feature)
-    fig = px.line(curve, x=curve.columns[0], y="Pass probability", line_shape="hv",
-                  color_discrete_sequence=["#2563eb"])
-    fig.add_hline(y=threshold, line_dash="dash", line_color="#718096")
-    fig.update_yaxes(range=[0, 1], tickformat=".0%")
-    if feature == "studytime":
-        fig.update_xaxes(tickmode="array", tickvals=list(STUDY_BANDS), ticktext=list(STUDY_BANDS.values()))
-    st.plotly_chart(style_figure(fig, "cobalt"), config=PLOT_CONFIG)
-    st.caption("Other inputs are held fixed. The model uses intervals, so values within one interval have the same prediction. "
-               "These curves show model sensitivity; changing a factor does not guarantee a causal improvement.")
-    with st.expander("Dataset boundary and responsible use"):
-        callout("Interpret with context", LIMITATION, "amber")
-        st.write("This estimate supports learning and human review. It is not a guaranteed result, a measure of intelligence, "
-                 "or a substitute for local validation and academic judgment.")
-    with st.expander("Download this anonymous scenario"):
-        result = {**values, "pass_probability": p, "fail_probability": 1-p,
-                  "classification": classification(p, threshold), "threshold": threshold,
-                  "actual_pass_mark": bundle["metadata"]["pass_mark"]}
-        st.download_button("Download prediction CSV", pd.DataFrame([result]).to_csv(index=False),
-                           "prediction.csv", "text/csv")
+            callout("Close to the threshold", "A small model difference could change the label.", "amber")
+    section_header("What pushes the estimate",
+                   "Raw Bayes evidence from each input, before calibration.")
+    plot(charts.evidence_bars(bayes_breakdown(bundle["raw_model"], row)))
+    st.button("See the full calculation", on_click=open_probability_explanation)
+    section_header("What if something changed?", "Other inputs stay fixed. This is model sensitivity, not cause and effect.")
+    one, two = st.tabs(["One factor", "Both grades together"])
+    with one:
+        feature = st.selectbox("Factor to explore", FEATURES, index=3,
+                               format_func=lambda f: LABELS[FEATURES.index(f)])
+        plot(charts.sensitivity(bundle["model"], row, feature, threshold))
+    with two:
+        plot(charts.grade_surface(bundle["model"], row))
+        st.caption("The blocks come from the fixed grade intervals.")
+    with st.expander("Limits and responsible use"):
+        st.write(LIMITATION)
+        st.write("Use this to support human review, never as a verdict on a student.")
+    result = {**values, "pass_probability": p, "fail_probability": 1 - p,
+              "classification": classification(p, threshold), "threshold": threshold,
+              "actual_pass_mark": bundle["metadata"]["pass_mark"]}
+    st.download_button("Download prediction CSV", pd.DataFrame([result]).to_csv(index=False),
+                       "prediction.csv", "text/csv")
 
 
 def explain_bayes(bundle):
     page_header("How this probability was calculated",
-                "Follow the latest student profile from the starting odds to the final estimate.")
-    context_bar(("Method", "Conditional probability"), ("Rule", "Bayes' theorem"),
-                ("Assumption", "Conditional independence"))
+                "Starting odds, then the evidence from each input, then calibration.")
     row = st.session_state.get("last_row", pd.DataFrame([DEFAULTS]))
-    st.caption("Using the latest profile from Predict, or the default profile before your first edit.")
     st.dataframe(row.rename(columns=dict(zip(FEATURES, LABELS))), hide_index=True, width="stretch")
     details = bayes_breakdown(bundle["raw_model"], row)
-    section_header("The equation", "Bayes combines a prior with the evidence from each interval.")
-    st.latex(r"P(Pass\mid x)=\frac{P(Pass)\prod_j P(b_j\mid Pass)}{\sum_{c\in\{Fail,Pass\}}P(c)\prod_jP(b_j\mid c)}")
-    st.write("1. Start with the training class proportions: these are the prior probabilities.")
+    final = float(pass_probability(bundle["model"], row)[0])
     metric_strip([
-        ("Prior P(Pass)", f"{details['priors'][1]:.2%}", "Training class proportion"),
-        ("Prior P(Fail)", f"{details['priors'][0]:.2%}", "Training class proportion"),
+        ("Prior P(Pass)", f"{details['priors'][1]:.1%}", "Training class share"),
+        ("Raw Bayes", f"{details['posterior'][1]:.1%}", "After the four inputs"),
+        ("Calibrated", f"{final:.1%}", "Shown on the Predict page"),
     ])
-    st.write("2. Put each input into its interval. Count how often that interval occurs within each outcome class.")
+    plot(charts.evidence_bars(details))
+    section_header("The calculation")
+    st.latex(r"P(Pass\mid x)=\frac{P(Pass)\prod_j P(b_j\mid Pass)}{\sum_{c}P(c)\prod_jP(b_j\mid c)}")
     st.dataframe(details["terms"].style.format({"P(interval | Fail)": "{:.4f}", "P(interval | Pass)": "{:.4f}"}),
                  hide_index=True, width="stretch")
     st.latex(r"P(b_j\mid c)=\frac{N_{j,b,c}+1}{N_c+4}")
-    st.caption("Laplace smoothing adds one to each of four possible intervals so unseen intervals do not force a zero probability.")
-    st.write("3. Multiply each class prior by its four likelihoods, then normalize.")
     jf, jp = details["joint"]
     st.code(f"Fail joint score = {jf:.8f}\nPass joint score = {jp:.8f}\n"
             f"P(Pass | inputs) = {jp:.8f} / ({jp:.8f} + {jf:.8f}) = {details['posterior'][1]:.4%}")
-    final = float(pass_probability(bundle["model"], row)[0])
-    metric_strip([
-        ("Raw Bayes", f"{details['posterior'][1]:.2%}", "Before calibration"),
-        ("Dashboard result", f"{final:.2%}", "After model selection"),
-    ])
-    st.write("If calibrated Bayes was selected, a sigmoid fitted on training-fold predictions adjusts the raw probability. "
-             "The raw Bayes calculation above is kept separate from that adjustment.")
-    st.caption("Naive Bayes assumes the factors are independent given the outcome. Academic factors can be correlated, "
-               "so this is an approximation, and calibration cannot guarantee reliable probabilities for every student.")
+    st.caption("A sigmoid fitted inside training folds turns the raw value into the calibrated one. "
+               "Naive Bayes assumes the inputs are independent given the outcome; G1 and G2 are not.")
 
 
 def statistics(bundle):
     stats = bundle["statistics"]
     page_header("What the student data shows",
-                "Explore averages, variation, relationships, and observed pass rates without claiming causation.")
-    context_bar(("Sample", f"{len(bundle['train_indices'])} training records"),
-                ("Scope", "Descriptive"), ("Outcome", "Pass / fail"))
-    section_header("Center and spread", "Mean, sample standard deviation, and observation count.")
+                f"Descriptive results from the {len(bundle['train_indices'])} training records. None of this shows causation.")
+    section_header("Which factors are linked to passing?",
+                   "Effect size of each input, with a permutation chi-square and a Mann-Whitney test.")
+    plot(charts.effect_sizes(stats["associations"]))
+    with st.expander("Test values"):
+        st.dataframe(stats["associations"].style.format({
+            "chi_square": "{:.1f}", "cramers_v": "{:.3f}", "p_permutation": "{:.4f}",
+            "p_mann_whitney": "{:.2g}", "rank_biserial": "{:.3f}"}), hide_index=True, width="stretch")
+        st.caption("Bonferroni level: 0.05 / 4 = 0.0125. 10,000 permutations, seed 42.")
+    section_header("Pass rate by interval")
+    feature = st.selectbox("Student factor", FEATURES, key="stats_feature", index=3,
+                           format_func=lambda f: LABELS[FEATURES.index(f)])
+    left, right = st.columns(2)
+    with left:
+        st.markdown("**How many students**")
+        plot(charts.outcome_counts(stats["conditional"], feature))
+    with right:
+        st.markdown("**Share who passed, with 95% Wilson intervals**")
+        plot(charts.pass_rates(stats["conditional"], feature))
+    st.caption("Small groups have wide intervals and support no conclusion.")
+    section_header("Correlation")
+    method = st.radio("Correlation method", ["Spearman (rank)", "Pearson (linear)"], horizontal=True)
+    plot(charts.correlation(stats["spearman" if method.startswith("Spearman") else "pearson"]))
+    section_header("The two grades overlap", "This breaks the Naive Bayes independence assumption.")
+    dep = stats["dependence"].set_index("group")
+    metric_strip([(f"G1–G2 Spearman, {name.lower()}", f"{dep.loc[name, 'spearman']:.3f}",
+                   f"{int(dep.loc[name, 'students'])} students") for name in dep.index])
+    st.caption(f"Cramér’s V between the binned grades: {dep.loc['All students', 'binned_cramers_v']:.3f}.")
+    section_header("Center and spread")
     st.dataframe(stats["summary"].round(3), width="stretch")
-    st.write("The mean is the average value. Sample standard deviation describes how spread out the values are. "
-             "Count shows how many non-missing observations contributed.")
-    with st.expander("Why these statistical measures are used"):
-        st.latex(r"\bar{x}=\frac{1}{n}\sum_{i=1}^{n}x_i,\qquad s=\sqrt{\frac{\sum_{i=1}^{n}(x_i-\bar{x})^2}{n-1}}")
-        st.write("Mean and sample standard deviation summarize the center and spread of observed inputs. "
-                 "Pearson correlation measures linear association; Spearman compares ranks and is suitable "
-                 "for ordered study-time bands. Neither establishes that a factor causes passing.")
-        st.write("Missing observations are excluded from summaries and pairwise correlations. "
-                 "The model handles missing inputs separately inside each training fold.")
-    callout("Ordered study-time codes",
-            "Study time is recorded from 1–4, not as exact hours. Its mean and standard deviation describe codes only.",
-            "amber")
     with st.expander("Compare students who passed and failed"):
         st.dataframe(stats["by_outcome"].round(3), width="stretch")
-    section_header("Association map", "Switch between rank and linear correlation.")
-    method = st.radio("Correlation method", ["Spearman (rank)", "Pearson (linear)"], horizontal=True)
-    corr = stats["spearman" if method.startswith("Spearman") else "pearson"]
-    fig = px.imshow(corr, text_auto=".2f", zmin=-1, zmax=1,
-                    color_continuous_scale="RdBu_r", aspect="auto")
-    st.plotly_chart(style_figure(fig, "cobalt"), config=PLOT_CONFIG)
-    st.caption("Correlation ranges from −1 to +1. pass = 1 and fail = 0. "
-               "Spearman is useful for ordinal study-time bands. Constant columns have undefined correlation.")
-    section_header("Observed conditional pass rates", "A single-factor view with 95% Wilson intervals.")
-    feature = st.selectbox("Student factor", FEATURES, key="stats_feature")
-    observed = stats["conditional"].query("feature == @feature").copy()
-    observed["error_plus"] = (observed.upper_95 - observed.observed_pass_rate).clip(lower=0)
-    observed["error_minus"] = (observed.observed_pass_rate - observed.lower_95).clip(lower=0)
-    fig = px.bar(observed, x="interval", y="observed_pass_rate", hover_data=["students", "passes"],
-                 error_y="error_plus", error_y_minus="error_minus",
-                 color_discrete_sequence=["#0d9488"])
-    fig.update_yaxes(range=[0, 1], tickformat=".0%")
-    st.plotly_chart(style_figure(fig, "teal"), config=PLOT_CONFIG)
-    st.dataframe(observed.drop(columns=["error_plus", "error_minus"]), hide_index=True, width="stretch")
-    st.caption("P(Pass | interval) = passes in that interval ÷ students in that interval. "
-               "Empty intervals have no rate; small groups give unstable estimates. "
-               "This is a single-factor observation, not the full model prediction.")
-    st.caption("Error bars are approximate 95% Wilson confidence intervals for observed pass rates. "
-               "They describe group proportions, not an individual student's chance. "
-               "These exploratory intervals are not adjusted for multiple comparisons.")
+    st.caption("Study time is an ordered code from 1 to 4, not a number of hours.")
 
 
 def performance(bundle):
     page_header("How reliable is the model?",
-                "Review classification and probability quality on records the model did not train on.")
-    context_bar(("Training", f"{len(bundle['train_indices'])} records"),
-                ("Held-out test", f"{len(bundle['test_indices'])} records"), ("Seed", "42"))
+                f"Results on {len(bundle['test_indices'])} students the model never trained on.")
     result = bundle["test_metrics"].iloc[0]
     metric_strip([
         ("Accuracy", f"{result['accuracy']:.3f}", "Overall decisions"),
-        ("Fail recall", f"{result['fail_recall']:.3f}", "At-risk students found"),
-        ("ROC–AUC", f"{result['roc_auc']:.3f}", "Ranking quality"),
+        ("Fail recall", f"{result['fail_recall']:.3f}", "Failing students found"),
+        ("ROC-AUC", f"{result['roc_auc']:.3f}", "Ranking quality"),
         ("Brier score", f"{result['brier_score']:.3f}", "Lower is better"),
-    ], columns=4)
-    section_header("Selection evidence", "Cross-validation chooses the model before the test set is opened.")
-    st.write(f"Selected model: **{bundle['model_name']}**. Selection uses the lowest mean cross-validation "
-             "Brier score on training data. Test results are evaluated afterwards.")
-    with st.expander("Cross-validation comparison", expanded=True):
-        st.dataframe(bundle["comparison"].round(4), hide_index=True, width="stretch")
-    with st.expander("Held-out test metrics"):
-        st.dataframe(bundle["test_metrics"].round(4), hide_index=True, width="stretch")
-    st.caption("Lower Brier score and log loss mean better probability predictions. "
-               "Fail recall measures the proportion of actual failing students identified. "
-               "ROC-AUC measures ranking quality; accuracy alone does not measure probability reliability.")
-    section_header("Baselines and early warning", "Simpler rules and models on the same split.")
-    st.dataframe(bundle["baselines"].round(3), hide_index=True, width="stretch")
-    st.write(rule_finding(bundle))
-    st.caption("Early warning rows exclude G1 and G2. The yes/no rule has no probability, so ROC-AUC and Brier are empty. "
-               "Reference rows never change which model the app uses.")
-    section_header("Uncertainty", "Intervals show what this finite test sample can and cannot establish.")
-    intervals = bundle["intervals"]
-    st.dataframe(intervals.round(4), hide_index=True, width="stretch")
+    ])
+    section_header("How uncertain are these?", "95% Wilson intervals. Fail recall rests on only 20 students.")
+    plot(charts.interval_plot(bundle["intervals"]))
     st.write(calibration_finding(bundle))
-    st.caption("Accuracy and recall: 95% Wilson intervals. Brier score and its paired model difference: "
-               "2,000 class-stratified bootstrap resamples, seed 42. The selected-minus-raw difference "
-               "is negative when the selected model has lower error. These intervals hold the fitted "
-               "models and observed class counts fixed; they exclude training variability, school clustering "
-               "and population change. They are not confidence intervals for an individual prediction.")
-    st.download_button("Download confidence intervals", intervals.to_csv(index=False),
-                       "confidence_intervals.csv", "text/csv")
     left, right = st.columns(2)
     with left:
-        matrix = confusion_matrix(bundle["test_y"], bundle["test_probability"] >= .5, labels=[0, 1])
-        fig = px.imshow(matrix, x=["Fail", "Pass"], y=["Fail", "Pass"], text_auto=True,
-                        color_continuous_scale="Blues", labels={"x": "Predicted", "y": "Actual"},
-                        title="Confusion matrix · threshold 0.50")
-        st.plotly_chart(style_figure(fig, "cobalt"), config=PLOT_CONFIG)
+        section_header("Calibration")
+        plot(charts.reliability(bundle["test_y"], bundle["test_probability"], bundle["raw_test_probability"]))
     with right:
-        fig = go.Figure()
-        fig.add_scatter(x=[0, 1], y=[0, 1], mode="lines", name="Ideal", line={"dash": "dash"})
-        for label, p in [("Selected model", bundle["test_probability"]), ("Raw Bayes", bundle["raw_test_probability"])]:
-            actual, predicted = calibration_curve(bundle["test_y"], p, n_bins=5, strategy="quantile")
-            fig.add_scatter(x=predicted, y=actual, mode="lines+markers", name=label)
-        fig.update_layout(title="Calibration · held-out records",
-                          xaxis_title="Predicted pass probability", yaxis_title="Observed pass fraction")
-        fig.update_xaxes(range=[0, 1])
-        fig.update_yaxes(range=[0, 1])
-        st.plotly_chart(style_figure(fig, "teal"), config=PLOT_CONFIG)
-    fpr, tpr, _ = roc_curve(bundle["test_y"], bundle["test_probability"])
-    fig = px.line(x=fpr, y=tpr, labels={"x": "False positive rate", "y": "True positive rate"},
-                  title="ROC curve · Pass is the positive class")
-    fig.add_shape(type="line", x0=0, y0=0, x1=1, y1=1, line={"dash": "dash"})
-    st.plotly_chart(style_figure(fig, "cobalt"), config=PLOT_CONFIG)
-    st.caption("All test metrics use a fixed threshold of 0.50. The small test set limits precision; "
-               "these scores do not establish accuracy for a different school or country.")
+        section_header("ROC curve")
+        plot(charts.roc(bundle["test_y"], bundle["test_probability"]))
+    left, right = st.columns(2)
+    with left:
+        section_header("Confusion matrix")
+        plot(charts.confusion(bundle["test_y"], bundle["test_probability"]))
+    with right:
+        section_header("Threshold trade-off")
+        plot(charts.threshold_tradeoff(bundle["test_y"], bundle["test_probability"]))
+    st.caption("The trade-off chart is for illustration. Choose a real threshold with educators on separate data, not this test set.")
+    section_header("Model selection", "Five-fold cross-validation on training data only.")
+    plot(charts.cv_folds(bundle["fold_metrics"]))
+    with st.expander("All metric tables"):
+        st.dataframe(bundle["comparison"].round(4), hide_index=True, width="stretch")
+        st.dataframe(bundle["test_metrics"].round(4), hide_index=True, width="stretch")
+        st.dataframe(bundle["intervals"].round(4), hide_index=True, width="stretch")
+    section_header("Simpler baselines", "An extra check that goes beyond the paper.")
+    st.dataframe(bundle["baselines"].round(3), hide_index=True, width="stretch")
+    st.write(rule_finding(bundle))
+    st.download_button("Download confidence intervals", bundle["intervals"].to_csv(index=False),
+                       "confidence_intervals.csv", "text/csv")
 
 
 def methodology(bundle):
     page_header("How the study was run",
                 "See where the evidence comes from, how the test stays fair, and where the conclusions stop.")
     meta = bundle["metadata"]
-    context_bar(("Records", str(meta["rows"])), ("Pass", str(meta["pass_count"])),
-                ("Fail", str(meta["fail_count"])), ("Split", "80 / 20"))
+    metric_strip([("Records", str(meta["rows"]), "UCI Portuguese course"), ("Passed", str(meta["pass_count"]), "G3 of 10 or more"),
+                  ("Failed", str(meta["fail_count"]), "G3 below 10"), ("Split", "80 / 20", "Stratified, seed 42")])
+    st.graphviz_chart(r'''digraph { rankdir=LR; node [shape=box, style="rounded,filled", fillcolor="#FFFFFF", color="#3447D4"];
+      a [label="1. Inputs\nabsences, study time,\nG1, G2"]; b [label="2. Fixed intervals\n4 per input"];
+      c [label="3. Categorical\nNaive Bayes\nLaplace smoothing"]; d [label="4. Bayes\nposterior"];
+      e [label="5. Sigmoid\ncalibration"]; a -> b -> c -> d -> e; }''', use_container_width=True)
     section_header("Source and target")
     st.write(meta["source"])
-    callout("Target definition", meta["target_definition"], "teal")
+    callout("Target definition", meta["target_definition"], "pass")
     callout("Dataset boundary", LIMITATION, "amber")
     section_header("Experimental protocol", "A leakage-resistant path from validated rows to held-out evidence.")
     st.markdown("""
@@ -297,7 +248,6 @@ def methodology(bundle):
     st.write("No names or student identifiers are used. The public app loads only the committed aggregate model artifact; "
              "it does not accept or store student datasets.")
     st.markdown("[UCI dataset and license](https://doi.org/10.24432/C5TG7T) · "
-                "[Original research paper (PDF)](https://qn1-next.xuetangonline.com/17744286543388.pdf) · "
                 "[Naive Bayes reference](https://scikit-learn.org/stable/modules/naive_bayes.html) · "
                 "[Probability calibration](https://scikit-learn.org/stable/modules/calibration.html)")
 
@@ -328,11 +278,9 @@ def calibration_finding(bundle):
 def research(bundle):
     page_header("Evidence for the research paper",
                 "Follow the research question through the experiment, findings, uncertainty, and limitations.")
-    context_bar(("Dataset", DATASET_NAME), ("Model", bundle["model_name"]),
-                ("Evidence", "Held-out test"))
     callout("Research question",
             "How effectively can Naive Bayes estimate pass/fail probabilities from prior academic performance and study-related factors, and does calibration improve those estimates?",
-            "cobalt")
+            "accent")
     section_header("What is actually measured?", "The proposal factors are mapped to the variables the dataset really contains.")
     st.dataframe(pd.DataFrame({
         "Proposal factor": ["Attendance", "Study hours", "Previous marks", "Assignment performance"],
@@ -372,13 +320,15 @@ def research(bundle):
              f"Brier scores are {selected.brier_score:.4f} and {baseline.brier_score:.4f}, respectively; lower is better.")
     st.write(calibration_finding(bundle))
     st.write(rule_finding(bundle))
+    section_header("Association tests")
+    plot(charts.effect_sizes(bundle["statistics"]["associations"]))
     section_header("Limits on the conclusion")
     st.write("These results describe one dataset and one split. They do not establish performance at another "
              "institution. Correlated inputs challenge the Bayes independence assumption; a probability "
              "estimate is not a guaranteed result. Future-cohort testing and local validation remain necessary.")
     callout("Retrospective evidence",
             "This demonstration uses the second-period grade. Absence timing is not established, so prospective early-warning accuracy is not proven.",
-            "red")
+            "fail")
     section_header("Download evidence for your paper", "Export aggregate results, method notes, and chart-ready data.")
     st.write("Download model comparisons, fold results, descriptive statistics, correlations, conditional "
              "rates, confidence intervals and method notes for the active dataset. Use each chart's "
@@ -388,7 +338,6 @@ def research(bundle):
     st.caption("The archive contains aggregate results only. It is supporting evidence, not a completed conference paper.")
     st.markdown(f"[Project code and instructions]({REPO_URL}) · "
                 "[UCI source](https://doi.org/10.24432/C5TG7T) · "
-                "[Cortez & Silva paper (PDF)](https://qn1-next.xuetangonline.com/17744286543388.pdf) · "
                 "[Wilson intervals (NIST)](https://www.itl.nist.gov/div898/handbook/prc/section2/prc241.htm) · "
                 "[Bootstrap methodology (SciPy)](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.bootstrap.html)")
 

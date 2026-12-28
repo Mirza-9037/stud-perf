@@ -111,6 +111,17 @@ These single-factor observed frequencies differ from the smoothed model likeliho
 Missing observations are excluded pairwise from descriptive statistics, not filled with invented measurements.
 Correlations and what-if curves show associations and model sensitivity, not causal effects.
 
+## Association tests (training data)
+| Predictor | Chi-square | Cramer's V | Permutation p | Mann-Whitney p | Rank-biserial |
+|---|---|---|---|---|---|
+| absences | 6.1 | 0.108 | 0.0975 | 0.069 | -0.123 |
+| studytime | 16.3 | 0.177 | 0.0013 | 5.7e-05 | 0.262 |
+| G1 | 232.9 | 0.670 | 0.0001 | 8.2e-39 | 0.910 |
+| G2 | 239.4 | 0.679 | 0.0001 | 2.9e-39 | 0.915 |
+
+Each p-value is compared with the Bonferroni level 0.05/4 = 0.0125. The permutation test uses
+10,000 shuffles. See dependence.csv for the G1-G2 dependence check.
+
 ## Ethics and limitations
 The UCI dataset is small, historical and from two Portuguese secondary schools. It does not establish validity for universities or Pakistani institutions. Gender exclusion does not remove proxy bias.
 No completed subgroup fairness audit is claimed in this revision.
