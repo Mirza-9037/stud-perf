@@ -422,6 +422,13 @@ def inject_predict_theme() -> None:
 .key-line, .key-dot { display: inline-block; margin-right: 0.4rem; vertical-align: -1px; }
 .key-line { width: 3px; height: 13px; background: #000; outline: 1px solid #FFF; }
 .key-dot { width: 10px; height: 10px; border-radius: 50%; background: #8C8C8C; border: 2px solid #000; box-sizing: border-box; }
+.st-key-predict_top [data-testid="stSlider"] [role="slider"] { width: 22px; height: 22px; border: 3px solid #FFF; box-shadow: 0 0 0 2px #9E3B3B; }
+.st-key-predict_top [data-testid="stSliderThumbValue"] { font-size: 1rem; font-weight: 600; white-space: nowrap; }
+.st-key-predict_top [data-testid="stSliderTickBar"] { opacity: 1 !important; color: #5C5C5C; }
+.st-key-predict_top [data-testid="stSlider"] [data-testid="stWidgetLabel"] { margin-bottom: 0.55rem; min-height: 0; }
+.st-key-predict_top [data-testid="stSlider"] { margin-bottom: 0.5rem; }
+.st-key-predict_top [data-testid="stColumn"]:first-child { border-top: 2px solid #000; padding-top: 1rem; }
+.stApp .page-head { border-bottom: 0; margin-bottom: 0.6rem; }
 @media (max-width: 640px) {
   .st-key-predict_top [data-testid="stHorizontalBlock"] { flex-direction: column-reverse; }
   .st-key-predict_top [data-testid="stColumn"] { flex: 0 0 auto !important; width: 100% !important; }
